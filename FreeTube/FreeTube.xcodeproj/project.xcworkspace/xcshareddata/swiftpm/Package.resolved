@@ -1,5 +1,5 @@
 {
-  "originHash" : "d11c95bc79e9a530b4ad2e0d1589fc49c0a0389386d4286ad2e82c55cac7e846",
+  "originHash" : "8f35c629e45597022b07c5faa2b6e4a02825bc9f5215f5f1c369803eaf06e91b",
   "pins" : [
     {
       "identity" : "ffmpeg-ios-lame",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/LeoNatan/LNPopupController.git",
       "state" : {
-        "revision" : "6f4bfa89a32cc7254599869b4bca8d2638e74671",
-        "version" : "4.4.1"
+        "revision" : "be089ad24de5b5e71789706bf6880adf42aaf569",
+        "version" : "4.6.6"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/LeoNatan/LNPopupUI.git",
       "state" : {
-        "revision" : "715bf763ae4afcc4c1a9e3d720784713d6c58ac6",
-        "version" : "3.0.2"
+        "revision" : "d289b7042cdd62984bdaf99903b83672a54fc96d",
+        "version" : "4.0.6"
       }
     },
     {
@@ -65,12 +65,21 @@
       }
     },
     {
+      "identity" : "lnsystemmarqueelabel",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/LeoNatan/LNSystemMarqueeLabel",
+      "state" : {
+        "revision" : "a87c80c36e8cc84f05a691da33c838a8e93015f6",
+        "version" : "0.1.2"
+      }
+    },
+    {
       "identity" : "python-ios",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/kewlbear/Python-iOS.git",
+      "location" : "https://github.com/vince-hz/Python-iOS.git",
       "state" : {
-        "revision" : "4f3ca2bc0cff1ef2511555eb6114f9eb12e50412",
-        "version" : "0.1.1-b20230423-090254"
+        "revision" : "d0533af631064350e4d51a035d0bd24015170f28",
+        "version" : "3.11.18-1"
       }
     },
     {
@@ -94,10 +103,10 @@
     {
       "identity" : "youtubedl-ios",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/kewlbear/YoutubeDL-iOS.git",
+      "location" : "https://github.com/alexandrulaurus/YoutubeDL-iOS",
       "state" : {
-        "revision" : "64d9072cc33d2698b555d68cecf3d71f2f49b8dd",
-        "version" : "0.0.9"
+        "revision" : "1b104f7fc5185c099aaaf4a55944baf21e3649ea",
+        "version" : "0.1.0"
       }
     },
     {

@@ -28,7 +28,7 @@ import YoutubeDL
 /// touch `YoutubeDL.downloadPythonModule` (a static method on the package) from the main actor.
 ///
 /// **EJS hash compatibility caveat.** yt-dlp validates its bundled EJS solver against
-/// `vendor.HASHES`. Our shipped `core.min.js`/`lib.min.js` are pinned at version `0.8.0` —
+/// `vendor.HASHES`. Our shipped `core.min.js`/`lib.min.js` are pinned at version `0.9.0` —
 /// if yt-dlp auto-updates past a major/minor version that changes those hashes, the EJS path
 /// silently disables and n-cipher solving falls back to the failing state. Worth a CLAUDE.md
 /// re-pull note when a refresh lands a new yt-dlp version (visible in Settings's version row).
