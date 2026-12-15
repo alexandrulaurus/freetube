@@ -28,10 +28,131 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
         installTVHTML5Overrides()
     }
 
+    private func installTVHTML5Overrides() {
+        installVideoInfosTVHTML5Overrides()
+        installSubscriptionFeedTVHTML5Overrides()
+        installSubscriptionFeedContinuationTVHTML5Overrides()
+        installChannelSubscriptionsTVHTML5()
+    }
+    
+    /// Replaces the `.usersSubscriptionsFeedHeaders` request the default `YouTubeKitClient.tvHtmlModel` would otherwise
+    /// build. Mirrors YouTubeKit's own `getFormatsHeaders()` structure but with the `TVHTML5`
+    private func installSubscriptionFeedTVHTML5Overrides() {
+        let headers = HeadersList(
+            url: URL(string: "https://www.youtube.com/youtubei/v1/browse")!,
+            method: .POST,
+            headers: [
+                HeadersList.Header(name: "Accept", content: "*/*"),
+                HeadersList.Header(name: "Accept-Encoding", content: "gzip, deflate, br"),
+                HeadersList.Header(name: "Host", content: "www.youtube.com"),
+                HeadersList.Header(name: "User-Agent", content: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Safari/605.1.15"),
+                HeadersList.Header(name: "Origin", content: "https://www.youtube.com/"),
+                HeadersList.Header(name: "Referer", content: "https://www.youtube.com/"),
+                HeadersList.Header(name: "Content-Type", content: "application/json"),
+                HeadersList.Header(name: "X-Origin", content: "https://www.youtube.com")
+            ],
+            addQueryAfterParts: [],
+            httpBody: [
+                "{\"browseId\":\"FEsubscriptions\",\"context\":{\"client\":{\"hl\":\"en\",\"gl\":\"US\",\"clientName\":\"TVHTML5\",\"clientVersion\":\"7.20260707.07.00\"}}}"
+            ],
+            parameters: [
+                .init(name: "prettyPrint", content: "false")
+            ]
+        )
+        
+        tvHtmlModel.customHeaders[.usersSubscriptionsFeedHeaders] = headers
+    }
+    
+    /// Replaces the `.usersSubscriptionsFeedContinuationHeaders` request the default `YouTubeKitClient.tvHtmlModel` would otherwise
+    /// build. Mirrors YouTubeKit's own `getFormatsHeaders()` structure but with the `TVHTML5`
+    private func installSubscriptionFeedContinuationTVHTML5Overrides() {
+        let bodyPrefix =
+            #"""
+            {
+                "context": {
+                    "client": {
+                        "hl": "en",
+                        "gl": "US",
+                        "clientName": "TVHTML5",
+                        "clientVersion": "7.20260707.07.00"
+                    }
+                },
+                "continuation": "
+            """#
+        let headers = HeadersList(
+            url: URL(string: "https://www.youtube.com/youtubei/v1/browse")!,
+            method: .POST,
+            headers: [
+                HeadersList.Header(name: "Accept", content: "*/*"),
+                HeadersList.Header(name: "Accept-Encoding", content: "gzip, deflate, br"),
+                HeadersList.Header(name: "Host", content: "www.youtube.com"),
+                HeadersList.Header(name: "User-Agent", content: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Safari/605.1.15"),
+                HeadersList.Header(name: "Origin", content: "https://www.youtube.com/"),
+                HeadersList.Header(name: "Referer", content: "https://www.youtube.com/"),
+                HeadersList.Header(name: "Content-Type", content: "application/json"),
+                HeadersList.Header(name: "X-Origin", content: "https://www.youtube.com")
+            ],
+            addQueryAfterParts: [
+                HeadersList.AddQueryInfo(index: 0, encode: false, content: .continuation)
+            ],
+            httpBody: [
+                bodyPrefix, "\"}"
+            ],
+            parameters: [
+                .init(name: "prettyPrint", content: "false")
+            ]
+        )
+        
+        tvHtmlModel.customHeaders[.usersSubscriptionsFeedContinuationHeaders] = headers
+    }
+    
+    /// Custom request for `TVChannelSubscriptionResponse` to retrieve minimal information about all subscribed channels
+    private func installChannelSubscriptionsTVHTML5() {
+        let bodyPrefix =
+            #"""
+            {
+                "browseId": "FEsubscriptions",
+                "context": {
+                    "client": {
+                        "hl": "en",
+                        "gl": "US",
+                        "clientName": "TVHTML5",
+                        "clientVersion": "7.20260707.07.00"
+                    }
+                }
+            }
+            """#
+        let headers: () -> HeadersList = {
+            HeadersList(
+                url: URL(string: "https://www.youtube.com/youtubei/v1/browse")!,
+                method: .POST,
+                headers: [
+                    HeadersList.Header(name: "Accept", content: "*/*"),
+                    HeadersList.Header(name: "Accept-Encoding", content: "gzip, deflate, br"),
+                    HeadersList.Header(name: "Host", content: "www.youtube.com"),
+                    HeadersList.Header(name: "User-Agent", content: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Safari/605.1.15"),
+                    HeadersList.Header(name: "Origin", content: "https://www.youtube.com/"),
+                    HeadersList.Header(name: "Referer", content: "https://www.youtube.com/"),
+                    HeadersList.Header(name: "Content-Type", content: "application/json"),
+                    HeadersList.Header(name: "X-Origin", content: "https://www.youtube.com")
+                ],
+                addQueryAfterParts: [],
+                httpBody: [
+                    bodyPrefix
+                ],
+                parameters: [
+                    .init(name: "prettyPrint", content: "false")
+                ]
+            )
+        }
+        
+        tvHtmlModel.customHeadersFunctions["channelSubscriptions"] = headers
+    }
+    
     /// Replaces the `.videoInfos` request the default `YouTubeKitClient.tvHtmlModel` would otherwise
     /// build for the IOS client. Mirrors YouTubeKit's own `getFormatsHeaders()` structure but with
     /// the `TVHTML5_SIMPLY_EMBEDDED_PLAYER` payload that NewPipe / yt-dlp use to side-step PoT.
-    private func installTVHTML5Overrides() {
+    private func installVideoInfosTVHTML5Overrides() {
         let bodyPrefix = #"{"context":{"client":{"clientName":"TVHTML5_SIMPLY_EMBEDDED_PLAYER","clientVersion":"2.0","clientScreen":"EMBED","platform":"TV","hl":"en","gl":"US","clientFormFactor":"UNKNOWN_FORM_FACTOR"},"thirdParty":{"embedUrl":"https://www.youtube.com/"}},"contentCheckOk":true,"racyCheckOk":true,"videoId":""#
         let headers = HeadersList(
             url: URL(string: "https://www.youtube.com/youtubei/v1/player")!,

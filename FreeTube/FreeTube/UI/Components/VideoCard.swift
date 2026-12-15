@@ -40,15 +40,23 @@ struct VideoCard: View {
 
     private var thumbnail: some View {
         ZStack(alignment: .bottomTrailing) {
-            KFImage(video.thumbnailURL)
-                .thumbnail(size: CGSize(width: 400, height: 225)) {
-                    Color.gray.opacity(0.2)
-                }
-                .resizable()
-                .scaledToFill()
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16/9, contentMode: .fill)
-                .clipped()
+            GeometryReader { geometry in
+                KFImage(video.thumbnailURL)
+                    .thumbnail(size: CGSize(
+                        width: geometry.size.width,
+                        height: geometry.size.width * 9 / 16
+                    )) {
+                        Color.gray.opacity(0.2)
+                    }
+                    .resizable()
+                    .scaledToFill()
+                    .frame(
+                        width: geometry.size.width,
+                        height: geometry.size.width * 9 / 16
+                    )
+                    .clipped()
+            }
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
 
             if !video.durationString.isEmpty {
                 Text(video.durationString)
