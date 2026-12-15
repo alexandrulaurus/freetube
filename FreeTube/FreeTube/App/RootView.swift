@@ -15,7 +15,7 @@ import UIKit
 @available(iOS 17.0, *)
 struct RootView: View {
     @Environment(PlayerStateManager.self) private var player
-    @State private var selectedTab: Tab = .search
+    @State private var selectedTab: Tab = .home
     /// Direct observation of the shared download manager — no AsyncStream subscription needed since
     /// `DownloadManager` is itself `@Observable`. Both this view (for the badge) and `DownloadsScreen`
     /// (for the list) read the same source of truth.
@@ -25,7 +25,7 @@ struct RootView: View {
     @State private var thumbnail: UIImage?
 
     enum Tab: Hashable {
-        case search, library, link, downloads, settings
+        case home, subscriptionFeed, library, downloads, settings, link
     }
 
     private var activeDownloadsCount: Int {
@@ -42,16 +42,16 @@ struct RootView: View {
 
         TabView(selection: $selectedTab) {
             HomeScreen()
-                .tabItem { Label("Search", systemImage: "magnifyingglass") }
-                .tag(Tab.search)
+                .tabItem { Label("Home", systemImage: "house") }
+                .tag(Tab.home)
+            
+            SubscriptionFeedScreen()
+                .tabItem { Label("Subscriptions", systemImage: "play.square.stack") }
+                .tag(Tab.subscriptionFeed)
 
             LibraryScreen()
-                .tabItem { Label("Library", systemImage: "play.square.stack") }
+                .tabItem { Label("Library", systemImage: "bookmark") }
                 .tag(Tab.library)
-
-            FetchScreen()
-                .tabItem { Label("Link", systemImage: "link") }
-                .tag(Tab.link)
 
             DownloadsScreen()
                 .tabItem {
@@ -63,6 +63,10 @@ struct RootView: View {
             SettingsScreen()
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag(Tab.settings)
+            // maybe move it to downloads screen
+            FetchScreen()
+                .tabItem { Label("Link", systemImage: "link") }
+                .tag(Tab.link)
         }
         .popup(
             isBarPresented: $player.miniPlayerVisible,

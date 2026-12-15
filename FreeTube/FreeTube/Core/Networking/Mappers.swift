@@ -34,7 +34,7 @@ enum Mappers {
             publishedRelative: yt.timePosted,
             descriptionSnippet: nil,
             isLive: yt.timeLength == "live",
-            isShort: false
+            isShort: yt.isShort ?? false
         )
     }
 
