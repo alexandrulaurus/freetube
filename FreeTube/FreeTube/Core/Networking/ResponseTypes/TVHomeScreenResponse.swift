@@ -79,12 +79,8 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
             .arrayValue
             .forEach { shelf in
                 for tile in shelf["shelfRenderer", "content", "horizontalListRenderer", "items"].arrayValue {
-                    guard var video = self.getVideoFromTileRenderer(tile) else { continue }
+                    guard let video = self.getVideoFromTileRenderer(tile) else { continue }
                     log.debug("Found video title=\(video.title) id=\(video.videoId) channelName=\(video.channel?.name ?? "")")
-                    if let name = video.channel?.name {
-                        // video.channel = self.getVideoChannel(tabs, for: name)
-                    }
-                    // TODO: check isMix
                     toReturn.results.append(video)
                 }
             }
@@ -162,18 +158,6 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
             return decodeJSON(json: json["tileRenderer"])
         }
         return nil
-    }
-    
-    public static func getVideoChannel(_ json: JSON, for name: String) -> YTLittleChannelInfos {
-        var channel = YTLittleChannelInfos(channelId: "", name: name)
-        if let tabRenderer = json
-            .arrayValue
-            .first(where: {
-                return $0["tabRenderer", "accessibility", "accessibilityData", "label"].string == name
-            })?["tabRenderer"] {
-            YTThumbnail.appendThumbnails(json: tabRenderer["thumbnail"], thumbnailList: &channel.thumbnails)
-        }
-        return channel
     }
     
     public static func decodeJSON(json: JSON) -> YTVideo? {
