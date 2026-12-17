@@ -164,6 +164,10 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
         guard let videoId = json["contentId"].string, json["contentType"] != "TILE_CONTENT_TYPE_CHANNEL" else { return nil }
         
         var video = YTVideo(videoId: videoId)
+        if json["contentType"] == "TILE_CONTENT_TYPE_PLAYLIST",
+           videoId.hasPrefix("RD") {
+            video.videoId = String(videoId.dropFirst(2))
+        }
                     
         if let title = json["metadata", "tileMetadataRenderer", "title", "simpleText"].string {
             video.title = title

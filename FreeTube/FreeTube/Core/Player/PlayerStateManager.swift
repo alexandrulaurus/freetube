@@ -168,7 +168,7 @@ final class PlayerStateManager {
 
     func load(_ video: Video, autoplay: Bool = true, skipRecommendations: Bool = false) {
         log.info("load(\(video.id, privacy: .public)) autoplay=\(autoplay, privacy: .public) skipRecs=\(skipRecommendations, privacy: .public)")
-        queueAcceptsRecommendations = !skipRecommendations
+        queueAcceptsRecommendations = !skipRecommendations && !video.isMix
         // Pause and tear down anything currently playing. Otherwise we'd keep streaming audio from
         // the previous video while the new one's file is downloading — which is what the user kept
         // hearing when they tapped "next" mid-download.
@@ -535,6 +535,25 @@ final class PlayerStateManager {
     /// the queue. This is what makes the player behave like the YouTube app: tap any video and a
     /// fresh "up next" queue is ready to advance when the current track ends.
     private func fillQueueWithRecommendations(for seed: Video) async {
+        do {
+            let info = try await VideoService().fetchMoreInfo(id: seed.id)
+            // Only append recommendations that aren't already queued, preserving the user's own
+            // ordering if they came from a "Play all" playlist load.
+            let existingIDs = Set(queue.items.map(\.id))
+            let toAppend = info.recommended.filter { !existingIDs.contains($0.id) }
+            for rec in toAppend {
+                queue.append(rec)
+            }
+            log.info("Queued \(toAppend.count, privacy: .public) recommendations for \(seed.id, privacy: .public)")
+        } catch {
+            log.notice("Recommendation fetch failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")
+        }
+    }
+    
+    /// Fetches `MoreVideoInfosResponse` for the current video and appends the recommended videos to
+    /// the queue. This is what makes the player behave like the YouTube app: tap any video and a
+    /// fresh "up next" queue is ready to advance when the current track ends.
+    private func fillQueueWithMixVideos(for seed: Video) async {
         do {
             let info = try await VideoService().fetchMoreInfo(id: seed.id)
             // Only append recommendations that aren't already queued, preserving the user's own

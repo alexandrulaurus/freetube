@@ -134,6 +134,47 @@ final class VideoService: VideoServicing {
             throw YouTubeServiceError.network(error)
         }
     }
+    
+    func fetchMoreInfoMixTVHTML5(id: String) async throws -> VideoInfo {
+        log.info("Fetching more video infos for youtube mix id=\(id, privacy: .public)")
+        do {
+            let response = try await TVMoreVideoInfosResponse.sendThrowingRequest(
+                youtubeModel: client.tvHtmlModel,
+                data: [
+                    .videoId: id,
+                    .playlistId: "RD\(id)"
+                ]
+            )
+            let recommended = response.recommendedVideos.compactMap { $0 as? YTVideo }.map(Mappers.video(from:))
+            let descriptionText = response.videoDescription?.compactMap(\.text).joined()
+            let video = Video(
+                id: id,
+                title: response.videoTitle ?? "",
+                channelID: response.channel?.channelId ?? "",
+                channelName: response.channel?.name ?? "",
+                channelThumbnailURL: Mappers.bestThumbnailURL(response.channel?.thumbnails ?? []),
+                thumbnailURL: nil,
+                duration: nil,
+                viewCount: nil,
+                publishedAt: nil,
+                descriptionSnippet: descriptionText,
+                isLive: false,
+                isShort: false
+            )
+            return VideoInfo(
+                video: video,
+                descriptionText: descriptionText,
+                likeCount: response.likesCount.defaultState.flatMap { Int($0) },
+                isLikedByUser: response.authenticatedInfos?.likeStatus == .liked,
+                isDislikedByUser: response.authenticatedInfos?.likeStatus == .disliked,
+                recommended: recommended,
+                streamingURL: nil,
+                formats: []
+            )
+        } catch {
+            throw YouTubeServiceError.network(error)
+        }
+    }
 
     // MARK: - Cookie hygiene
 
