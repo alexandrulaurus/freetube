@@ -58,16 +58,14 @@ struct VideoCard: View {
             }
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
 
-            if !video.durationString.isEmpty {
-                Text(video.durationString)
-                    .font(.caption2)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.black.opacity(0.75))
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .padding(6)
-            }
+            Text(video.durationString)
+                .font(.caption2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(video.durationColor.opacity(0.75))
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .padding(6)
         }
     }
 
@@ -75,14 +73,16 @@ struct VideoCard: View {
         HStack(alignment: .top, spacing: 12) {
             Button(action: onTap) {
                 HStack(alignment: .top, spacing: 12) {
-                    KFImage(video.channelThumbnailURL)
-                        .thumbnail(size: CGSize(width: 36, height: 36)) {
-                            Circle().fill(.gray.opacity(0.2))
-                        }
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 36, height: 36)
-                        .clipShape(Circle())
+                    if let thumbnailURL = video.channelThumbnailURL {
+                        KFImage(thumbnailURL)
+                            .thumbnail(size: CGSize(width: 36, height: 36)) {
+                                Circle().fill(.gray.opacity(0.2))
+                            }
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 36, height: 36)
+                            .clipShape(Circle())
+                    }
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(video.title)
@@ -93,6 +93,7 @@ struct VideoCard: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                     Spacer(minLength: 0)
                 }

@@ -119,7 +119,15 @@ struct HomeScreen: View {
                 }
 
                 ForEach(section.videos) { video in
-                    VideoCard(video: video, onTap: { player.load(video) }, showsMoreMenu: true)
+                    VideoCard(video: video,
+                              onTap: {
+                        if video.isMix {
+                            player.load(video, contextOverride: .radioMix)
+                        } else {
+                            player.load(video)
+                        }
+                    },
+                              showsMoreMenu: true)
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)

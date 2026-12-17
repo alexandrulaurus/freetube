@@ -185,7 +185,7 @@ public nonisolated func freetube_yt_dlp_extract_info(url: String) async throws -
     // 30s for an error; they cannot wait 3 minutes for the spinner.
     opts["socket_timeout"] = 30.0
     opts["extractor_args"] = PythonObject([
-        "youtube": ["player_client=tv_simply,tv_embedded,web_creator,mweb,web_safari,ios,android_vr", "formats=missing_pot"]
+        "youtube": ["player_client=tv_samsung,tv_simply,web_creator,mweb,web_safari,ios,android_vr", "formats=missing_pot"]
     ] as [String: [String]])
     opts["js_runtimes"] = PythonObject(["deno": ["path": PythonJSBridge.fakeDenoPath]])
     // CLAUDE.md §15.3: yt-dlp's `YoutubeDL.__init__` runs an ffmpeg version probe

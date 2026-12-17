@@ -17,6 +17,12 @@ struct VideoInfo: Sendable {
     /// player endpoint and have direct URLs (no signature cipher), so they work without the player-JS scrape
     /// that `VideoInfosWithDownloadFormatsResponse` requires.
     let formats: [VideoFormat]
+    var continuation: String? = nil
+}
+
+struct VideoInfoContinuation: Sendable {
+    let recommended: [Video]
+    var continuation: String? = nil
 }
 
 struct VideoInfoWithFormats: Sendable {
@@ -130,6 +136,65 @@ final class VideoService: VideoServicing {
                 streamingURL: nil,
                 formats: []
             )
+        } catch {
+            throw YouTubeServiceError.network(error)
+        }
+    }
+    
+    func fetchMixInfoTVHTML5(id: String) async throws -> VideoInfo {
+        log.info("Fetching video infos for youtube mix id=\(id, privacy: .public)")
+        do {
+            let response = try await TVMixVideoInfosResponse.sendThrowingRequest(
+                youtubeModel: client.tvHtmlModel,
+                data: [
+                    .videoId: id,
+                    .playlistId: "RD\(id)"
+                ]
+            )
+            let recommended = response.recommendedVideos.compactMap { $0 as? YTVideo }.map(Mappers.video(from:))
+            let descriptionText = response.videoDescription?.compactMap(\.text).joined()
+            let video = Video(
+                id: id,
+                title: response.videoTitle ?? "",
+                channelID: response.channel?.channelId ?? "",
+                channelName: response.channel?.name ?? "",
+                channelThumbnailURL: Mappers.bestThumbnailURL(response.channel?.thumbnails ?? []),
+                thumbnailURL: nil,
+                duration: TimeInterval(360),
+                viewCount: response.viewsCount.fullViewsCount.flatMap { Int($0.replacingOccurrences(of: ",", with: "")) },
+                publishedAt: nil,
+                descriptionSnippet: descriptionText,
+                isLive: false,
+                isShort: false
+            )
+            return VideoInfo(
+                video: video,
+                descriptionText: descriptionText,
+                // TODO: confirm ignored?
+                likeCount: response.likesCount.defaultState.flatMap { Int($0.replacingOccurrences(of: ",", with: "")) },
+                isLikedByUser: response.authenticatedInfos?.likeStatus == .liked,
+                isDislikedByUser: response.authenticatedInfos?.likeStatus == .disliked,
+                recommended: recommended,
+                streamingURL: nil,
+                formats: [],
+                continuation: response.recommendedVideosContinuationToken
+            )
+        } catch {
+            throw YouTubeServiceError.network(error)
+        }
+    }
+    
+    func fetchMoreMixInfoTVHTML5(id: String, continuation: String) async throws -> VideoInfoContinuation {
+        log.info("Fetching more video infos for youtube mix id=\(id, privacy: .public)")
+        do {
+            let response = try await TVMixVideoInfosResponse.Continuation.sendThrowingRequest(
+                youtubeModel: client.tvHtmlModel,
+                data: [
+                    .continuation: continuation
+                ]
+            )
+            let recommended = response.results.compactMap { $0 as? YTVideo }.map(Mappers.video(from:))
+            return VideoInfoContinuation(recommended: recommended, continuation: response.continuationToken)
         } catch {
             throw YouTubeServiceError.network(error)
         }
