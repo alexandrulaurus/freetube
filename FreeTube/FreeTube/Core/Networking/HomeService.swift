@@ -12,19 +12,24 @@ protocol HomeServicing: Sendable {
 final class HomeService: HomeServicing {
     private let client: YouTubeKitClient
     private let log = AppLog(subsystem: "com.leshko.freetube", category: "HomeService")
-
+    
+    private var videos: [Video]
+    
     nonisolated init(client: YouTubeKitClient = .shared) {
         self.client = client
+        self.videos = []
     }
 
     func fetchHome() async throws -> HomeFeed {
         log.info("Fetching home feed")
         do {
-            let response = try await HomeScreenResponse.sendThrowingRequest(
-                youtubeModel: client.model,
+            let response = try await TVHomeScreenResponse.sendThrowingRequest(
+                youtubeModel: client.tvHtmlModel,
                 data: [:]
             )
-            let videos = response.results.map(Mappers.video(from:))
+            let newVideos = response.results.map(Mappers.video(from:))
+            var seenIds = Set(videos.map(\.id))
+            videos = newVideos.filter { seenIds.insert($0.id).inserted }
             if !videos.isEmpty {
                 let section = HomeFeedSection(id: "home", title: nil, videos: videos)
                 return HomeFeed(sections: [section], continuationToken: response.continuationToken)
@@ -80,11 +85,13 @@ final class HomeService: HomeServicing {
     func fetchMore(continuation: String) async throws -> HomeFeed {
         log.info("Fetching home continuation")
         do {
-            let response = try await HomeScreenResponse.Continuation.sendThrowingRequest(
-                youtubeModel: client.model,
+            let response = try await TVHomeScreenResponse.Continuation.sendThrowingRequest(
+                youtubeModel: client.tvHtmlModel,
                 data: [.continuation: continuation]
             )
-            let videos = response.results.map(Mappers.video(from:))
+            let newVideos = response.results.map(Mappers.video(from:))
+            var seenIds = Set(videos.map(\.id))
+            videos = newVideos.filter { seenIds.insert($0.id).inserted }
             let section = HomeFeedSection(id: "home-cont-\(UUID().uuidString)", title: nil, videos: videos)
             return HomeFeed(sections: [section], continuationToken: response.continuationToken)
         } catch {

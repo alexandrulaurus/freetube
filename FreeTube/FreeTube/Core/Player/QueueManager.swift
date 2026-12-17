@@ -22,6 +22,10 @@ final class QueueManager {
         guard items.indices.contains(currentIndex) else { return nil }
         return items[currentIndex]
     }
+    
+    var hasNext: Bool {
+        items.indices.contains(currentIndex + 1)
+    }
 
     // MARK: - Mutation
 

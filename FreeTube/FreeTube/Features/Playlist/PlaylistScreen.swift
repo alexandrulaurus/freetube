@@ -277,7 +277,7 @@ struct PlaylistScreen: View {
                 // `skipRecommendations: true` — the user explicitly chose the playlist as their
                 // queue, so we don't want YouTube's "more like this" picks appended underneath.
                 if let first = details.videos.first {
-                    player.load(first, skipRecommendations: true)
+                    player.load(first, contextOverride: .userPlaylist)
                 }
             }
             glassPill(title: "Shuffle", systemImage: "shuffle") {
@@ -286,7 +286,7 @@ struct PlaylistScreen: View {
                 player.queue.replace(with: shuffled)
                 player.queue.isShuffleOn = true
                 if let first = shuffled.first {
-                    player.load(first, skipRecommendations: true)
+                    player.load(first, contextOverride: .userPlaylist)
                 }
             }
             glassPill(title: "Download", systemImage: "arrow.down.circle.fill") {
@@ -364,7 +364,7 @@ struct PlaylistScreen: View {
                     // Make sure the queue reflects the playlist's order before kicking off
                     // playback, so "next video" actually means the next playlist entry.
                     player.queue.replace(with: videos)
-                    player.load(video)
+                    player.load(video, contextOverride: .userPlaylist)
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 6)

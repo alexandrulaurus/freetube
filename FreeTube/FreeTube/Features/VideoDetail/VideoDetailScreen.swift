@@ -37,7 +37,7 @@ struct VideoDetailScreen: View {
 
     private var thumbnail: some View {
         Button {
-            if let video = model.info?.video { player.load(video) }
+            if let video = model.info?.video { player.loadFromQueue(video) }
         } label: {
             ZStack {
                 KFImage(model.info?.video.thumbnailURL)
@@ -111,7 +111,7 @@ struct VideoDetailScreen: View {
             SectionHeader(title: "Up next")
             ForEach(info.recommended) { video in
                 VideoRow(video: video) {
-                    player.load(video)
+                    player.loadFromQueue(video)
                 }
             }
         }

@@ -33,6 +33,186 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
         installSubscriptionFeedTVHTML5Overrides()
         installSubscriptionFeedContinuationTVHTML5Overrides()
         installChannelSubscriptionsTVHTML5()
+        installHomeScreenFeedTVHTML5Overrides()
+        installHomeScreenFeedContinuationTVHTML5Overrides()
+        installRadioMixInfosTVHTML5Overrides()
+        installRadioMixInfosContinuationTVHTML5Overrides()
+    }
+    
+    private func installHomeScreenFeedTVHTML5Overrides() {
+        let bodyPrefix =
+            #"""
+            {
+                "browseId": "default",
+                "context": {
+                    "client": {
+                        "hl": "en",
+                        "gl": "US",
+                        "clientName": "TVHTML5",
+                        "clientVersion": "7.20260707.07.00"
+                    }
+                }
+            }
+            """#
+        let headers = HeadersList(
+            url: URL(string: "https://www.youtube.com/youtubei/v1/browse")!,
+            method: .POST,
+            headers: [
+                HeadersList.Header(name: "Accept", content: "*/*"),
+                HeadersList.Header(name: "Accept-Encoding", content: "gzip, deflate, br"),
+                HeadersList.Header(name: "Host", content: "www.youtube.com"),
+                HeadersList.Header(name: "User-Agent", content: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Safari/605.1.15"),
+                HeadersList.Header(name: "Origin", content: "https://www.youtube.com/"),
+                HeadersList.Header(name: "Referer", content: "https://www.youtube.com/"),
+                HeadersList.Header(name: "Content-Type", content: "application/json"),
+                HeadersList.Header(name: "X-Origin", content: "https://www.youtube.com")
+            ],
+            addQueryAfterParts: [],
+            httpBody: [
+                bodyPrefix
+            ],
+            parameters: [
+                .init(name: "prettyPrint", content: "false")
+            ]
+        )
+        
+        tvHtmlModel.customHeaders[.home] = headers
+    }
+
+    private func installHomeScreenFeedContinuationTVHTML5Overrides() {
+        let bodyPrefix =
+            #"""
+            {
+                "context": {
+                    "client": {
+                        "hl": "en",
+                        "gl": "US",
+                        "clientName": "TVHTML5",
+                        "clientVersion": "7.20260707.07.00"
+                    }
+                },
+                "continuation": "
+            """#
+        let headers = HeadersList(
+            url: URL(string: "https://www.youtube.com/youtubei/v1/browse")!,
+            method: .POST,
+            headers: [
+                HeadersList.Header(name: "Accept", content: "*/*"),
+                HeadersList.Header(name: "Accept-Encoding", content: "gzip, deflate, br"),
+                HeadersList.Header(name: "Host", content: "www.youtube.com"),
+                HeadersList.Header(name: "User-Agent", content: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Safari/605.1.15"),
+                HeadersList.Header(name: "Origin", content: "https://www.youtube.com/"),
+                HeadersList.Header(name: "Referer", content: "https://www.youtube.com/"),
+                HeadersList.Header(name: "Content-Type", content: "application/json"),
+                HeadersList.Header(name: "X-Origin", content: "https://www.youtube.com")
+            ],
+            addQueryAfterParts: [
+                HeadersList.AddQueryInfo(index: 0, encode: false, content: .continuation)
+            ],
+            httpBody: [
+                bodyPrefix, "\"}"
+            ],
+            parameters: [
+                .init(name: "prettyPrint", content: "false")
+            ]
+        )
+        
+        tvHtmlModel.customHeaders[.homeVideosContinuationHeader] = headers
+    }
+
+    private func installRadioMixInfosTVHTML5Overrides() {
+        let bodyTemplate = [
+            #"""
+            {
+                "context": {
+                    "client": {
+                        "hl": "en",
+                        "gl": "US",
+                        "clientName": "TVHTML5",
+                        "clientVersion": "7.20260707.07.00"
+                    }
+                },
+                "videoId": "
+            """#,
+            #"""
+            ",
+                "playlistId": "
+            """#,
+            #"""
+            "
+            }
+            """#
+            ]
+        let headers: () -> HeadersList = {
+            HeadersList(
+                url: URL(string: "https://www.youtube.com/youtubei/v1/next")!,
+                method: .POST,
+                headers: [
+                    HeadersList.Header(name: "Accept", content: "*/*"),
+                    HeadersList.Header(name: "Accept-Encoding", content: "gzip, deflate, br"),
+                    HeadersList.Header(name: "Host", content: "www.youtube.com"),
+                    HeadersList.Header(name: "User-Agent", content: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Safari/605.1.15"),
+                    HeadersList.Header(name: "Origin", content: "https://www.youtube.com/"),
+                    HeadersList.Header(name: "Referer", content: "https://www.youtube.com/"),
+                    HeadersList.Header(name: "Content-Type", content: "application/json"),
+                    HeadersList.Header(name: "X-Origin", content: "https://www.youtube.com")
+                ],
+                addQueryAfterParts: [
+                    HeadersList.AddQueryInfo(index: 0, encode: false, content: .videoId),
+                    HeadersList.AddQueryInfo(index: 1, encode: false, content: .playlistId)
+                ],
+                httpBody: bodyTemplate,
+                parameters: [
+                    .init(name: "prettyPrint", content: "false")
+                ]
+            )
+        }
+        tvHtmlModel.customHeadersFunctions["userMixVideos"] = headers
+    }
+
+    private func installRadioMixInfosContinuationTVHTML5Overrides() {
+        let bodyTemplate = [
+            #"""
+            {
+                "context": {
+                    "client": {
+                        "hl": "en",
+                        "gl": "US",
+                        "clientName": "TVHTML5",
+                        "clientVersion": "7.20260707.07.00"
+                    }
+                },
+                "continuation": "
+            """#,
+            #"""
+            "
+            }
+            """#
+            ]
+        let headers: () -> HeadersList = {
+            HeadersList(
+                url: URL(string: "https://www.youtube.com/youtubei/v1/next")!,
+                method: .POST,
+                headers: [
+                    HeadersList.Header(name: "Accept", content: "*/*"),
+                    HeadersList.Header(name: "Accept-Encoding", content: "gzip, deflate, br"),
+                    HeadersList.Header(name: "Host", content: "www.youtube.com"),
+                    HeadersList.Header(name: "User-Agent", content: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.2 Safari/605.1.15"),
+                    HeadersList.Header(name: "Origin", content: "https://www.youtube.com/"),
+                    HeadersList.Header(name: "Referer", content: "https://www.youtube.com/"),
+                    HeadersList.Header(name: "Content-Type", content: "application/json"),
+                    HeadersList.Header(name: "X-Origin", content: "https://www.youtube.com")
+                ],
+                addQueryAfterParts: [
+                    HeadersList.AddQueryInfo(index: 0, encode: false, content: .continuation)
+                ],
+                httpBody: bodyTemplate,
+                parameters: [
+                    .init(name: "prettyPrint", content: "false")
+                ]
+            )
+        }
+        tvHtmlModel.customHeadersFunctions["userMixVideosContinuation"] = headers
     }
     
     /// Replaces the `.usersSubscriptionsFeedHeaders` request the default `YouTubeKitClient.tvHtmlModel` would otherwise

@@ -502,8 +502,8 @@ final class DownloadManager: TemporaryDownloading {
             // order. The default yt-dlp list without a JS runtime is so narrow it commonly
             // hits "This video is not available" on kids / region-locked / age-gated videos.
             // We try clients with different PoT requirements:
-            //   - `tv_simply` (TVHTML5 simply-embedded-player) — broadest format coverage.
-            //   - `tv_embedded` — TV embedded player, often exempt from PoT enforcement.
+            //   - `tv_samsung` - latest supported client, fetches both audio and video — broadest format coverage,
+            //   - `tv_simply` (TVHTML5 simply-embedded-player) — fails with 403 for audio
             //   - `web_creator` — creator-mode profile, also frequently PoT-exempt.
             //   - `mweb` — mobile web, broad coverage including kids content.
             //   - `web_safari` — desktop Safari, useful for live + premium content.
@@ -520,7 +520,7 @@ final class DownloadManager: TemporaryDownloading {
             // had `"...formats require a GVS PO Token which was not provided. They will be
             // skipped..."` in the log for every client we tried, leaving zero usable formats.
             "--extractor-args",
-            "youtube:player_client=tv_simply,tv_embedded,web_creator,mweb,web_safari,ios,android_vr;formats=missing_pot",
+            "youtube:player_client=tv_samsung,tv_simply,web_creator,mweb,web_safari,ios,android_vr;formats=missing_pot",
             // **Concurrent fragment downloads.** For HLS/DASH streams yt-dlp downloads each
             // chunk sequentially by default — bumping this lets it fetch N fragments at once
             // over the same HTTP/2 connection. Doesn't change the total bytes pulled but cuts

@@ -33,8 +33,10 @@ enum Mappers {
             publishedAt: nil,
             publishedRelative: yt.timePosted,
             descriptionSnippet: nil,
-            isLive: yt.timeLength == "live",
-            isShort: yt.isShort ?? false
+            isLive: yt.timeLength?.lowercased() == "live",
+            isShort: yt.isShort ?? false,
+            isMix: yt.timeLength?.lowercased() == "mix",
+            isUpcoming: yt.timeLength?.lowercased() == "upcoming"
         )
     }
 

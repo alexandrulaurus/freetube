@@ -14,6 +14,8 @@ import UIKit
 @MainActor
 @Observable
 final class PlayerStateManager {
+    private let log = AppLog(subsystem: "com.leshko.freetube", category: "PlayerStateManager")
+    
     enum LoadState: Equatable {
         case idle
         case resolving
@@ -24,10 +26,18 @@ final class PlayerStateManager {
         case readyToPlay
         case failed(String)
     }
+    
+    enum LocalPlaybackContext: String, Equatable {
+        case recommendations
+        case radioMix
+        case userPlaylist
+    }
 
     // MARK: - Published state
 
     private(set) var currentVideo: Video?
+    /// Only used by playbackContext == .radioMix, not used for other playback contexts, consider alternative
+    private(set) var currentVideoInfo: VideoInfo?
     /// Cached artwork for the current video. Used both to populate `MPNowPlayingInfoCenter`
     /// (lock-screen + Control Center) and (in the future) any in-app UI that wants a UIImage rather
     /// than the SwiftUI `Image`. Refreshed when the current video changes.
@@ -52,17 +62,17 @@ final class PlayerStateManager {
     let queue: QueueManager
     private let resolver: any PlaybackResolving
     private let preferences: UserPreferences
-    private let log = AppLog(subsystem: "com.leshko.freetube", category: "PlayerStateManager")
 
-    /// Sticky "this queue is endless" intent. Set to `true` whenever the user loads a video
-    /// without explicitly skipping recommendations (Home / Search / Mini-player / row taps),
-    /// and `false` for curated batch actions like playlist's Play all / Shuffle all. Drives:
+    /// Sticky "this queue is endless" intent. Set to `recommendations` whenever the user loads a video
+    /// without explicitly skipping recommendations (Home / Search / Mini-player)
+    /// and other values for curated batch actions like playlist's Play all / Shuffle all, radio mixes. Drives:
     ///   1. The per-load `fillQueueWithRecommendations` call in `resolveAndPlay`.
-    ///   2. The auto-advance dead-end recovery in `playNext()` — when the queue runs out and
-    ///      repeat is off, we fire a fresh recs fetch using the queue's last item as a seed,
-    ///      then advance once new items land. That gives the requested "endless queue" feel:
+    ///   2. The auto-advance dead-end recovery in `playNext()` — when the queue runs by default
+    ///    we fire a fresh recs fetch using the queue's last item as a seed, then advance once new items land.
+    ///    That gives the requested "endless queue" feel:
     ///      whenever you reach the latest item, recommendations refill behind it.
-    private var queueAcceptsRecommendations = true
+    ///   3. Radio mixes will fill the queue based on the continuation token from the radio mix playlist id
+    private var playbackContext: LocalPlaybackContext = .recommendations
 
     private var timeObserver: Any?
     private var timeControlStatusObservation: NSKeyValueObservation?
@@ -153,7 +163,6 @@ final class PlayerStateManager {
         // Bypass the queue's YouTube-related tracking — URL files don't participate in the
         // recommendation chain. setCurrent appends to the queue dataset for upcoming-up UI;
         // we just zero it for arbitrary files.
-        queueAcceptsRecommendations = false
         miniPlayerVisible = true
         elapsed = 0
         duration = 0
@@ -165,10 +174,41 @@ final class PlayerStateManager {
         updateNowPlaying()
         play()
     }
-
-    func load(_ video: Video, autoplay: Bool = true, skipRecommendations: Bool = false) {
-        log.info("load(\(video.id, privacy: .public)) autoplay=\(autoplay, privacy: .public) skipRecs=\(skipRecommendations, privacy: .public)")
-        queueAcceptsRecommendations = !skipRecommendations
+    
+    /// Initial playback load, loads the video from a screen view (Home, Subscriptions, Playlists).
+    /// This should be the entrypoint for a new playback and allows overriding the default
+    /// behaviour of infinite queueing recommendations. This also resets queue context to `.off`
+    func load(_ video: Video, autoplay: Bool = true, contextOverride: LocalPlaybackContext = .recommendations) {
+        log.info("load(\(video.id, privacy: .public)) autoplay=\(autoplay, privacy: .public) context=\(String(describing: contextOverride), privacy: .public)")
+        
+        self.playbackContext = contextOverride
+        self.queue.repeatMode = .off
+        self.currentVideoInfo = nil
+        
+        switch playbackContext {
+        case .recommendations:
+            // replace current queue if it was already populated by other context
+            self.queue.replace(with: [video])
+            internalLoad(video)
+        case .radioMix:
+            // replace current queue if it was already populated by other context
+            self.queue.replace(with: [video])
+            internalLoad(video, loadMore: false)
+            Task { await fillQueueWithMixVideos(for: video) }
+        case .userPlaylist:
+            internalLoad(video, loadMore: false)
+            // TODO: currently NO-OP, user playlist videos are preloaded, maybe preload here instead?
+        }
+    }
+    
+    /// Loads a video selected from the queue
+    func loadFromQueue(_ video: Video, autoplay: Bool = true) {
+        log.info("loadFromQueue(\(video.id, privacy: .public)) autoplay=\(autoplay, privacy: .public) context=\(String(describing: self.playbackContext), privacy: .public)")
+        internalLoad(video, loadMore: false)
+    }
+    
+    private func internalLoad(_ video: Video, autoplay: Bool = true, loadMore: Bool = true) {
+        log.info("internalLoad(\(video.id, privacy: .public)) queueSize=\(self.queue.items.count) autoplay=\(autoplay, privacy: .public) enqueue=\(loadMore)")
         // Pause and tear down anything currently playing. Otherwise we'd keep streaming audio from
         // the previous video while the new one's file is downloading — which is what the user kept
         // hearing when they tapped "next" mid-download.
@@ -194,7 +234,7 @@ final class PlayerStateManager {
         duration = 0
         recordWatchHistory(video: video)
         refreshArtwork(for: video)
-        Task { await resolveAndPlay(video: video, autoplay: autoplay, skipRecommendations: skipRecommendations) }
+        Task { await resolveAndPlay(video: video, autoplay: autoplay, loadMore: loadMore) }
     }
 
     private var progressObservationTask: Task<Void, Never>?
@@ -273,31 +313,10 @@ final class PlayerStateManager {
     func playNext() {
         log.info("playNext() — queue size=\(self.queue.items.count, privacy: .public) currentIndex=\(self.queue.currentIndex, privacy: .public)")
         if let next = queue.advance() {
-            load(next)
+            // last item in queue, if this is a non repeatable queue, load more to keep playback uninterrupted
+            let loadMore = !queue.hasNext && queue.repeatMode == .off
+            internalLoad(next, loadMore: loadMore)
             return
-        }
-        // Queue at end. If this queue accepts recommendations and the user hasn't asked for
-        // repeat-all/repeat-one, refill from the last item's recommendations and try advancing
-        // again — that's the "endless queue" behavior: every time we hit the bottom, more recs
-        // refill behind us.
-        guard queueAcceptsRecommendations,
-              queue.repeatMode == .off,
-              let seed = queue.items.last else {
-            log.notice("playNext: queue at end, no recs refill (acceptsRecs=\(self.queueAcceptsRecommendations, privacy: .public), repeat=\(String(describing: self.queue.repeatMode), privacy: .public))")
-            return
-        }
-        log.info("playNext: queue at end, refilling recs from seed=\(seed.id, privacy: .public)")
-        Task { [weak self] in
-            guard let self else { return }
-            let countBefore = self.queue.items.count
-            await self.fillQueueWithRecommendations(for: seed)
-            guard self.queue.items.count > countBefore else {
-                self.log.notice("playNext: refill produced no new items, giving up")
-                return
-            }
-            if let next = self.queue.advance() {
-                self.load(next)
-            }
         }
     }
 
@@ -307,7 +326,7 @@ final class PlayerStateManager {
             log.notice("playPrevious: at start of queue, nothing to go back to")
             return
         }
-        load(previous)
+        internalLoad(previous, loadMore: false)
     }
 
     func dismiss() {
@@ -369,8 +388,8 @@ final class PlayerStateManager {
         }
     }
 
-    private func resolveAndPlay(video: Video, autoplay: Bool, skipRecommendations: Bool = false) async {
-        log.info("resolveAndPlay: start for \(video.id, privacy: .public)")
+    private func resolveAndPlay(video: Video, autoplay: Bool, loadMore: Bool = false) async {
+        log.info("resolveAndPlay: start for video id=\(video.id, privacy: .public) enqueue=\(loadMore)")
         // Watch the manager's progress dictionary so the player UI can render a real-time progress
         // bar. Cancelled in `dismiss()` and replaced on each `load`.
         startProgressObservation(for: video.id)
@@ -437,14 +456,31 @@ final class PlayerStateManager {
         //     pre-populated the queue, so prefetch can run immediately.
         //   - Default path (recommendations enabled): defer prefetch to the tail of the
         //     recommendations Task so it sees the freshly-appended "up next".
-        if !skipRecommendations {
-            Task { [weak self] in
-                await self?.fillQueueWithRecommendations(for: video)
-                await self?.prefetchNextUpcoming()
+        //
+        switch playbackContext {
+        case .recommendations:
+            if loadMore {
+                Task { [weak self] in
+                    await self?.fillQueueWithRecommendations(for: video)
+                    await self?.prefetchNextUpcoming()
+                }
+            } else {
+                prefetchNextUpcoming()
             }
-        } else {
+        case .radioMix:
+            if loadMore {
+                Task { [weak self] in
+                    await self?.fillQueueWithMixVideos(for: video, withContinuation: self?.currentVideoInfo?.continuation)
+                    await self?.prefetchNextUpcoming()
+                }
+            } else {
+                prefetchNextUpcoming()
+            }
+        case .userPlaylist:
+            // TODO: all videos playlist videos are queued at the start, check performance on large sets
             prefetchNextUpcoming()
         }
+        
     }
 
     /// Fires `DownloadManager.ensureDownloaded` for just the next queued video, in the background.
@@ -547,6 +583,46 @@ final class PlayerStateManager {
             log.info("Queued \(toAppend.count, privacy: .public) recommendations for \(seed.id, privacy: .public)")
         } catch {
             log.notice("Recommendation fetch failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")
+        }
+    }
+    
+    /// Fetches `MoreVideoInfosResponse` for the current video and appends the recommended videos to
+    /// the queue. This is what makes the player behave like the YouTube app: tap any video and a
+    /// fresh "up next" queue is ready to advance when the current track ends.
+    private func fillQueueWithMixVideos(for seed: Video) async {
+        do {
+            currentVideoInfo = try await VideoService().fetchMixInfoTVHTML5(id: seed.id)
+            // save continuation
+            // Only append recommendations that aren't already queued, preserving the user's own
+            // ordering if they came from a "Play all" playlist load.
+            let existingIDs = Set(queue.items.map(\.id))
+            if let toAppend = currentVideoInfo?.recommended.filter({ !existingIDs.contains($0.id) }) {
+                for rec in toAppend {
+                    queue.append(rec)
+                }
+                log.info("Queued \(toAppend.count, privacy: .public) recommendations for \(seed.id, privacy: .public)")
+            }
+        } catch {
+            log.notice("Mix fetch failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")
+        }
+    }
+    
+    // TODO: add property continuation on Video to avoid maintaining currentVideoInfo consistent
+    private func fillQueueWithMixVideos(for seed: Video, withContinuation continuation: String?) async {
+        do {
+            guard let continuationToken = continuation else { return }
+            let info = try await VideoService().fetchMoreMixInfoTVHTML5(id: seed.id, continuation: continuationToken)
+            currentVideoInfo?.continuation = info.continuation
+            // Only append recommendations that aren't already queued, preserving the user's own
+            // ordering if they came from a "Play all" playlist load.
+            let existingIDs = Set(queue.items.map(\.id))
+            let toAppend = info.recommended.filter({ !existingIDs.contains($0.id) })
+            for rec in toAppend {
+                queue.append(rec)
+            }
+            log.info("Queued \(toAppend.count, privacy: .public) recommendations for \(seed.id, privacy: .public)")
+        } catch {
+            log.notice("Mix fetch failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
 

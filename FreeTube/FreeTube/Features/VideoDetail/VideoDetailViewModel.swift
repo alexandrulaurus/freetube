@@ -6,6 +6,8 @@ import OSLog
 @Observable
 @MainActor
 final class VideoDetailViewModel {
+    private let log = AppLog(subsystem: "com.leshko.freetube", category: "VideoDetailViewModel")
+    
     let videoID: String
     private(set) var info: VideoInfo?
     private(set) var isLoading: Bool = false
@@ -13,7 +15,6 @@ final class VideoDetailViewModel {
 
     private let videoService: any VideoServicing
     private let actions: any VideoActionsServicing
-    private let log = AppLog(subsystem: "com.leshko.freetube", category: "VideoDetailViewModel")
 
     init(
         videoID: String,
