@@ -29,7 +29,16 @@ struct SubscriptionsScreen: View {
 
                     SectionHeader(title: "Latest from your subscriptions")
                     ForEach(model.feedVideos) { video in
-                        VideoCard(video: video, onTap: { player.load(video) }, showsMoreMenu: true)
+                        VideoCard(video: video,
+                                  onTap: {
+                            if video.isMix {
+                                player.load(video, contextOverride: .radioMix)
+                            } else {
+                                player.load(video)
+                            }
+                            
+                        },
+                                  showsMoreMenu: true)
                     }
 
                     if model.isLoading { LoadingView() }

@@ -10,7 +10,7 @@ import YouTubeKit
 
 /// A response to get all the channels the YouTubeModel's account is subscribed to.
 public struct TVChannelSubscriptionResponse: YouTubeResponse {
-    private static let log = AppLog(subsystem: "com.freeetube.test", category: "TVChannelSubscriptionResponse")
+    private static let log = AppLog(subsystem: "com.leshko.freetube", category: "TVChannelSubscriptionResponse")
     
     public static let headersType: HeaderTypes = .customHeaders("channelSubscriptions")
     

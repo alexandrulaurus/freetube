@@ -855,7 +855,7 @@ struct FullScreenPlayer: View {
     private func queueRow(_ video: Video) -> some View {
         HStack(spacing: 0) {
             Button {
-                player.load(video)
+                player.loadFromQueue(video)
             } label: {
                 HStack(spacing: 12) {
                     // Thumbnail with duration badge in the bottom-right corner — same affordance
