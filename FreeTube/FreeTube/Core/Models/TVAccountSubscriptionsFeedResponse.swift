@@ -203,6 +203,8 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
                     break
                 default: break
                 }
+            } else if let text = item["lineItemRenderer"]["text"]["runs"][0]["text"].string {
+                channel.name = text
             }
         }
         video.channel = channel
@@ -213,11 +215,11 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
         }
         
         if let tileHeaderRenderer = json["header", "tileHeaderRenderer"].dictionary {
-            if let timeLength = tileHeaderRenderer["thumbnailOverlays"]?[0]["thumbnailOverlayTimeStatusRenderer"]["text"]["simpleText"].string {
+            let timeStatusRenderer = tileHeaderRenderer["thumbnailOverlays"]?
+                .arrayValue
+                .first { $0["thumbnailOverlayTimeStatusRenderer"]["text"]["simpleText"].string != nil }
+            if let timeLength = timeStatusRenderer?["thumbnailOverlayTimeStatusRenderer"]["text"]["simpleText"].string {
                 video.timeLength = timeLength
-            } else {
-                //TODO: revisit this
-                video.timeLength = "live"
             }
             if let thumbnail = tileHeaderRenderer["thumbnail"],
                thumbnail.dictionary != nil {
@@ -230,6 +232,4 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
         
         return video
     }
-    
 }
-

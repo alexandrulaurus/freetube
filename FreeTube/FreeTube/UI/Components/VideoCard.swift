@@ -58,16 +58,14 @@ struct VideoCard: View {
             }
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
 
-            if !video.durationString.isEmpty {
-                Text(video.durationString)
-                    .font(.caption2)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.black.opacity(0.75))
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .padding(6)
-            }
+            Text(video.durationString)
+                .font(.caption2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(video.durationColor.opacity(0.75))
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .padding(6)
         }
     }
 

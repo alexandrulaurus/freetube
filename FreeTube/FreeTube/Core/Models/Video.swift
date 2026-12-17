@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// Domain model for a YouTube video. Service layer maps YouTubeKit response types into this.
 struct Video: Identifiable, Hashable, Sendable {
@@ -19,6 +20,8 @@ struct Video: Identifiable, Hashable, Sendable {
     let descriptionSnippet: String?
     let isLive: Bool
     let isShort: Bool
+    var isMix: Bool = false
+    var isUpcoming: Bool = false
 }
 
 extension Video {
@@ -38,7 +41,9 @@ extension Video {
         publishedAt: Date?,
         descriptionSnippet: String?,
         isLive: Bool,
-        isShort: Bool
+        isShort: Bool,
+        isMix: Bool = false,
+        isUpcoming: Bool = false
     ) {
         self.init(
             id: id,
@@ -53,14 +58,25 @@ extension Video {
             publishedRelative: nil,
             descriptionSnippet: descriptionSnippet,
             isLive: isLive,
-            isShort: isShort
+            isShort: isShort,
+            isMix: isMix,
+            isUpcoming: isUpcoming
         )
     }
 }
 
 extension Video {
+    var durationColor: Color {
+        isLive && duration == nil ? .red : .black
+    }
+    
     var durationString: String {
-        guard let duration else { return "" }
+        guard let duration else {
+            if isLive { return "Live" }
+            if isUpcoming { return "Upcoming" }
+            if isMix { return "Mix" }
+            return ""
+        }
         let total = Int(duration)
         let hours = total / 3600
         let minutes = (total % 3600) / 60
