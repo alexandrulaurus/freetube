@@ -28,6 +28,8 @@ struct UserPreferences {
     /// instant. Users who want to save bandwidth (or who tend not to advance through the
     /// queue) can flip this off in Settings.
     @AppStorage("prefetchNextInQueue") var prefetchNextInQueue: Bool = true
+    /// Register watch history on Youtube
+    @AppStorage("registerHistory") var reportWatchHistory: Bool = true
     @AppStorage("restrictedSearchMode") var restrictedSearchMode: Bool = false
     @AppStorage("appearanceMode") var appearanceModeRaw: String = AppearanceMode.system.rawValue
     @AppStorage("downloadCacheLimit") var downloadCacheLimitRaw: String = DownloadCacheLimit.unlimited.rawValue

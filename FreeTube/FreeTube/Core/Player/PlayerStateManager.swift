@@ -60,6 +60,7 @@ final class PlayerStateManager {
     // MARK: - Collaborators
 
     let queue: QueueManager
+    let watchTimeTracker: WatchTimeTracker
     private let resolver: any PlaybackResolving
     private let preferences: UserPreferences
 
@@ -83,13 +84,15 @@ final class PlayerStateManager {
     private var playerErrorObservation: NSKeyValueObservation?
     private var defaultRateObservation: NSKeyValueObservation?
     init(
-        queue: QueueManager = QueueManager(),
-        resolver: any PlaybackResolving = PlaybackResolver(),
-        preferences: UserPreferences = UserPreferences()
+        queue: QueueManager? = nil,
+        resolver: (any PlaybackResolving)? = nil,
+        preferences: UserPreferences? = nil,
+        watchTimeTracker: WatchTimeTracker? = nil
     ) {
-        self.queue = queue
-        self.resolver = resolver
-        self.preferences = preferences
+        self.queue = queue ?? QueueManager()
+        self.resolver = resolver ?? PlaybackResolver()
+        self.preferences = preferences ?? UserPreferences()
+        self.watchTimeTracker = watchTimeTracker ?? WatchTimeTracker()
         // Keep the audio track running when the player view goes off-screen (popup minimize, app
         // backgrounded). Without this, AVPlayer pauses video tracks as soon as their pixel buffer
         // pipeline is no longer visible, which manifests as "audio cuts out the moment you collapse
@@ -99,7 +102,7 @@ final class PlayerStateManager {
         // speed menu writes, and `AVPlayer.play()` resumes at this rate (not the transient `rate`).
         // Setting it *before* installObservers keeps the KVO from firing back and re-saving the
         // same value during launch.
-        player.defaultRate = Float(preferences.playbackRate)
+        player.defaultRate = Float(self.preferences.playbackRate)
         installObservers()
     }
 
@@ -220,6 +223,16 @@ final class PlayerStateManager {
             log.debug("load: clearing AVQueuePlayer items (\(self.player.items().count, privacy: .public) entries)")
             player.removeAllItems()
         }
+        // flush previous session and initialize a new one; fresh start is a no-op but crucially saves videoId
+        let flushPreviousSession = watchTimeTracker.beginSession(
+            videoId: video.id,
+            cpn: VideoStatsService.generateCPN(),
+            previousPosition: elapsed,
+            previousDuration: duration
+        )
+        Task {
+            await flushPreviousSession()
+        }
         currentVideo = video
         // Keep the queue coherent. Fresh taps from search/home append the video; subsequent calls
         // from `playNext()` / `playPrevious()` find it already there and just update `currentIndex`.
@@ -232,9 +245,11 @@ final class PlayerStateManager {
         // that's what showed phantom progress bars on cells the user never played.
         elapsed = 0
         duration = 0
+        // local history
         recordWatchHistory(video: video)
         refreshArtwork(for: video)
         Task { await resolveAndPlay(video: video, autoplay: autoplay, loadMore: loadMore) }
+        Task { await fetchVideoInfos(video: video) }
     }
 
     private var progressObservationTask: Task<Void, Never>?
@@ -292,6 +307,16 @@ final class PlayerStateManager {
         log.info("pause()")
         player.pause()
         isPlaying = false
+        
+        if elapsed > 0, duration > 0 {
+            Task {
+                await self.watchTimeTracker.checkpoint(
+                    position: elapsed,
+                    duration: duration,
+                    paused: !isPlaying
+                )
+            }
+        }
     }
 
     func togglePlayPause() {
@@ -300,8 +325,9 @@ final class PlayerStateManager {
     }
 
     func seek(to seconds: TimeInterval) {
-        log.info("seek(to: \(seconds, privacy: .public)s)")
-        let time = CMTime(seconds: seconds, preferredTimescale: 600)
+        let target = max(0, min(seconds, duration))
+        log.info("seek(to: \(target, privacy: .public)s)")
+        let time = CMTime(seconds: target, preferredTimescale: 600)
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -340,8 +366,6 @@ final class PlayerStateManager {
         NowPlayingCenter.clear()
     }
 
-    // MARK: - Internals
-
     /// Swap the player to a new item using the `AVQueuePlayer`-correct pattern. `replaceCurrentItem`
     /// is documented to be a no-op when the player's internal queue is empty (which is our usual
     /// state since the playable URL is short-lived and we never preload), so we always tear the
@@ -360,7 +384,6 @@ final class PlayerStateManager {
     private func observe(item: AVPlayerItem) {
         itemStatusObservation?.invalidate()
         if let token = itemErrorLogObservation { NotificationCenter.default.removeObserver(token) }
-
         itemStatusObservation = item.observe(\.status, options: [.new, .initial]) { [weak self] item, _ in
             guard let self else { return }
             Task { @MainActor in
@@ -385,6 +408,20 @@ final class PlayerStateManager {
         ) { [weak self, weak item] _ in
             guard let entry = item?.errorLog()?.events.last else { return }
             self?.log.error("AVPlayerItem error-log: domain=\(entry.errorDomain, privacy: .public) code=\(entry.errorStatusCode, privacy: .public) comment=\(entry.errorComment ?? "", privacy: .public) URI=\(entry.uri ?? "", privacy: .public)")
+        }
+    }
+    
+    private func fetchVideoInfos(video: Video) async {
+        // playback tracking requires fetching video infos
+        guard self.preferences.reportWatchHistory else {
+            log.info("Reporting watch history on Youtube is disabled")
+            return
+        }
+        do {
+            currentVideoInfo = try await VideoService().fetchInfo(id: video.id)
+            watchTimeTracker.updateTrackingURLs(trackingURLs: currentVideoInfo?.playbackTrackingURLs)
+        } catch {
+            log.warning("fetchVideoInfos: failed to receive playback tracking URLs")
         }
     }
 
@@ -637,6 +674,7 @@ final class PlayerStateManager {
                     let total = item.duration.seconds
                     if total.isFinite { self.duration = total }
                 }
+                await self.watchTimeTracker.checkpointIfDue(position: self.elapsed, duration: self.duration)
                 self.updateNowPlaying()
             }
         }

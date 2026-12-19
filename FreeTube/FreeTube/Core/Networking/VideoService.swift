@@ -18,6 +18,7 @@ struct VideoInfo: Sendable {
     /// that `VideoInfosWithDownloadFormatsResponse` requires.
     let formats: [VideoFormat]
     var continuation: String? = nil
+    var playbackTrackingURLs: PlaybackTrackingURLs? = nil
 }
 
 struct VideoInfoContinuation: Sendable {
@@ -30,10 +31,21 @@ struct VideoInfoWithFormats: Sendable {
     let formats: [VideoFormat]
 }
 
+/// Tracking URLs returned by the YouTube `/player` or `/watch` endpoint.
+/// Pinging these records the video in the user's official YouTube watch history.
+/// Mirrors Android's `VideoStatsPlaybackUrl` / `VideoStatsWatchtimeUrl` in MediaServiceCore.
+public struct PlaybackTrackingURLs: Sendable {
+    /// Fire once (GET) when playback begins — records the view in watch history.
+    public let playbackURL: URL
+    /// Fire periodically during playback and on stop — records watched intervals.
+    public let watchtimeURL: URL
+}
+
 protocol VideoServicing: Sendable {
     func fetchInfo(id: String) async throws -> VideoInfo
     func fetchInfoWithFormats(id: String) async throws -> VideoInfoWithFormats
     func fetchMoreInfo(id: String) async throws -> VideoInfo
+    /// TODO: this might be obsolete
     /// Alternate fetch using the `TVHTML5_SIMPLY_EMBEDDED_PLAYER` client — same response shape
     /// as `fetchInfo`, but the returned per-format URLs aren't PoT-protected. Used by the resolver
     /// as a fallback when the iOS client gives us only PoT-locked adaptive streams.
@@ -199,7 +211,7 @@ final class VideoService: VideoServicing {
             throw YouTubeServiceError.network(error)
         }
     }
-
+    
     // MARK: - Cookie hygiene
 
     /// If the failure looks like YouTube rejecting a stale auth blob, wipe the cookies in Keychain
@@ -238,7 +250,13 @@ final class VideoService: VideoServicing {
             isDislikedByUser: false,
             recommended: recommended,
             streamingURL: response.streamingURL,
-            formats: formats
+            formats: formats,
+            playbackTrackingURLs: response.playbackTrackingURLs.map {
+                PlaybackTrackingURLs(
+                    playbackURL: $0.playbackURL,
+                    watchtimeURL: $0.watchtimeURL
+                )
+            }
         )
     }
 }
