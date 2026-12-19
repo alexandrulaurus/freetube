@@ -11,7 +11,7 @@ import YouTubeKit
 
 /// A response to get home page videos
 public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
-    private static let log = Logger(subsystem: "com.leshko.freetube", category: "TVAccountSubscriptionsFeedResponse")
+    private static let log = Logger(subsystem: "com.leshko.freetube", category: "TVHomeScreenResponse")
     
     public static let headersType: HeaderTypes = .home
     

@@ -29,14 +29,17 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
     }
 
     private func installTVHTML5Overrides() {
+        // Overrides of YouTubeKit requests
         installVideoInfosTVHTML5Overrides()
         installSubscriptionFeedTVHTML5Overrides()
         installSubscriptionFeedContinuationTVHTML5Overrides()
-        installChannelSubscriptionsTVHTML5()
         installHomeScreenFeedTVHTML5Overrides()
         installHomeScreenFeedContinuationTVHTML5Overrides()
-        installRadioMixInfosTVHTML5Overrides()
-        installRadioMixInfosContinuationTVHTML5Overrides()
+        
+        // Custom requests
+        installChannelSubscriptionsTVHTML5CustomRequest()
+        installRadioMixInfosTVHTML5CustomRequest()
+        installRadioMixInfosContinuationTVHTML5CustomRequest()
     }
     
     private func installHomeScreenFeedTVHTML5Overrides() {
@@ -120,7 +123,7 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
         tvHtmlModel.customHeaders[.homeVideosContinuationHeader] = headers
     }
 
-    private func installRadioMixInfosTVHTML5Overrides() {
+    private func installRadioMixInfosTVHTML5CustomRequest() {
         let bodyTemplate = [
             #"""
             {
@@ -170,7 +173,7 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
         tvHtmlModel.customHeadersFunctions["userMixVideos"] = headers
     }
 
-    private func installRadioMixInfosContinuationTVHTML5Overrides() {
+    private func installRadioMixInfosContinuationTVHTML5CustomRequest() {
         let bodyTemplate = [
             #"""
             {
@@ -287,7 +290,7 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
     }
     
     /// Custom request for `TVChannelSubscriptionResponse` to retrieve minimal information about all subscribed channels
-    private func installChannelSubscriptionsTVHTML5() {
+    private func installChannelSubscriptionsTVHTML5CustomRequest() {
         let bodyPrefix =
             #"""
             {

@@ -7,11 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		6A1CFA3E30D97D2500F37D5E /* YouTubeKit in Frameworks */ = {isa = PBXBuildFile; productRef = 6A1CFA3D30D97D2500F37D5E /* YouTubeKit */; };
 		6A453C3130D4353000761D6F /* YouTubeKit in Frameworks */ = {isa = PBXBuildFile; productRef = 6A453C3030D4353000761D6F /* YouTubeKit */; };
 		6AAD7A8E30D0ED9600499102 /* YoutubeDL in Frameworks */ = {isa = PBXBuildFile; productRef = 6AAD7A8D30D0ED9600499102 /* YoutubeDL */; };
 		6AAD7A9130D10C6000499102 /* YoutubeDL in Frameworks */ = {isa = PBXBuildFile; productRef = 6AAD7A9030D10C6000499102 /* YoutubeDL */; };
 		6AB6CE3830D167C400035DD2 /* YouTubeKit in Frameworks */ = {isa = PBXBuildFile; productRef = 6AB6CE3730D167C400035DD2 /* YouTubeKit */; };
-		6ADD5A5E30D6D1370059FA04 /* YouTubeKit in Frameworks */ = {isa = PBXBuildFile; productRef = 6ADD5A5D30D6D1370059FA04 /* YouTubeKit */; };
 		6AE6E28D30CFF4380007C6A7 /* YoutubeDL in Frameworks */ = {isa = PBXBuildFile; productRef = 6AE6E28C30CFF4380007C6A7 /* YoutubeDL */; };
 		AC591DA82FB9E35C009EE538 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = AC591DA72FB9E35C009EE538 /* Kingfisher */; };
 		AC591DAB2FB9E36D009EE538 /* KeychainAccess in Frameworks */ = {isa = PBXBuildFile; productRef = AC591DAA2FB9E36D009EE538 /* KeychainAccess */; };
@@ -67,7 +67,7 @@
 			files = (
 				AC591E152FB9F181009EE538 /* LNPopupUI in Frameworks */,
 				AC591DAB2FB9E36D009EE538 /* KeychainAccess in Frameworks */,
-				6ADD5A5E30D6D1370059FA04 /* YouTubeKit in Frameworks */,
+				6A1CFA3E30D97D2500F37D5E /* YouTubeKit in Frameworks */,
 				AC591DA82FB9E35C009EE538 /* Kingfisher in Frameworks */,
 				6AE6E28D30CFF4380007C6A7 /* YoutubeDL in Frameworks */,
 				AC591F022FB9F300009EE538 /* FFmpeg-iOS-Support in Frameworks */,
@@ -129,7 +129,7 @@
 				6AAD7A9030D10C6000499102 /* YoutubeDL */,
 				6AB6CE3730D167C400035DD2 /* YouTubeKit */,
 				6A453C3030D4353000761D6F /* YouTubeKit */,
-				6ADD5A5D30D6D1370059FA04 /* YouTubeKit */,
+				6A1CFA3D30D97D2500F37D5E /* YouTubeKit */,
 			);
 			productName = FreeTube;
 			productReference = AC591D232FB9BEE5009EE538 /* FreeTube.app */;
@@ -168,7 +168,7 @@
 				AC591F002FB9F300009EE538 /* XCRemoteSwiftPackageReference "FFmpeg-iOS-Support" */,
 				AC5924CC2FBB5F2B009EE538 /* XCRemoteSwiftPackageReference "SwimplyPlayIndicator" */,
 				6AAD7A8F30D10C6000499102 /* XCRemoteSwiftPackageReference "YoutubeDL-iOS" */,
-				6ADD5A5C30D6D1370059FA04 /* XCRemoteSwiftPackageReference "YouTubeKit" */,
+				6A1CFA3C30D97D2500F37D5E /* XCRemoteSwiftPackageReference "YouTubeKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AC591D242FB9BEE5009EE538 /* Products */;
@@ -435,20 +435,20 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		6A1CFA3C30D97D2500F37D5E /* XCRemoteSwiftPackageReference "YouTubeKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/alexandrulaurus/YouTubeKit";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
 		6AAD7A8F30D10C6000499102 /* XCRemoteSwiftPackageReference "YoutubeDL-iOS" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/alexandrulaurus/YoutubeDL-iOS";
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 0.0.1;
-			};
-		};
-		6ADD5A5C30D6D1370059FA04 /* XCRemoteSwiftPackageReference "YouTubeKit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/alexandrulaurus/YouTubeKit";
-			requirement = {
-				branch = main;
-				kind = branch;
 			};
 		};
 		AC591DA62FB9E35C009EE538 /* XCRemoteSwiftPackageReference "Kingfisher" */ = {
@@ -494,6 +494,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		6A1CFA3D30D97D2500F37D5E /* YouTubeKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6A1CFA3C30D97D2500F37D5E /* XCRemoteSwiftPackageReference "YouTubeKit" */;
+			productName = YouTubeKit;
+		};
 		6A453C3030D4353000761D6F /* YouTubeKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = YouTubeKit;
@@ -509,11 +514,6 @@
 		};
 		6AB6CE3730D167C400035DD2 /* YouTubeKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = YouTubeKit;
-		};
-		6ADD5A5D30D6D1370059FA04 /* YouTubeKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 6ADD5A5C30D6D1370059FA04 /* XCRemoteSwiftPackageReference "YouTubeKit" */;
 			productName = YouTubeKit;
 		};
 		6AE6E28C30CFF4380007C6A7 /* YoutubeDL */ = {

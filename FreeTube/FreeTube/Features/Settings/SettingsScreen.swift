@@ -48,6 +48,10 @@ struct SettingsScreen: View {
                     Text("Videos download to your device before playback. Lower qualities save space and download faster.")
                 }
 
+                Section("History") {
+                    Toggle("Register history on Youtube", isOn: Bindable(model).reportWatchHistory)
+                }
+                
                 Section("Search") {
                     Toggle("Restricted search mode", isOn: Bindable(model).restrictedSearchMode)
                 }

@@ -36,6 +36,11 @@ final class SettingsViewModel {
         get { preferences.prefetchNextInQueue }
         set { preferences.prefetchNextInQueue = newValue }
     }
+    
+    var reportWatchHistory: Bool {
+        get { preferences.reportWatchHistory }
+        set { preferences.reportWatchHistory = newValue }
+    }
 
     // MARK: - Diagnostics
 
