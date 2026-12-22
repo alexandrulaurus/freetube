@@ -29,7 +29,7 @@ final class PlayerStateManager {
     
     enum LocalPlaybackContext: String, Equatable {
         case recommendations
-        case radioMix
+        case generatedPlaylist
         case userPlaylist
     }
 
@@ -193,7 +193,7 @@ final class PlayerStateManager {
             // replace current queue if it was already populated by other context
             self.queue.replace(with: [video])
             internalLoad(video)
-        case .radioMix:
+        case .generatedPlaylist:
             // replace current queue if it was already populated by other context
             self.queue.replace(with: [video])
             internalLoad(video, loadMore: false)
@@ -492,7 +492,7 @@ final class PlayerStateManager {
             } else {
                 prefetchNextUpcoming()
             }
-        case .radioMix:
+        case .generatedPlaylist:
             if loadMore {
                 Task { [weak self] in
                     await self?.fillQueueWithMixVideos(for: video, withContinuation: self?.currentVideoInfo?.continuation)
@@ -616,7 +616,7 @@ final class PlayerStateManager {
     /// fresh "up next" queue is ready to advance when the current track ends.
     private func fillQueueWithMixVideos(for seed: Video) async {
         do {
-            currentVideoInfo = try await VideoService().fetchMixInfoTVHTML5(id: seed.id)
+            currentVideoInfo = try await VideoService().fetchMixInfoTVHTML5(id: seed.id, playlistId: seed.playlistId)
             // save continuation
             // Only append recommendations that aren't already queued, preserving the user's own
             // ordering if they came from a "Play all" playlist load.
@@ -625,7 +625,7 @@ final class PlayerStateManager {
                 for rec in toAppend {
                     queue.append(rec)
                 }
-                log.info("Queued \(toAppend.count, privacy: .public) recommendations for \(seed.id, privacy: .public)")
+                log.info("Queued \(toAppend.count, privacy: .public) mix recommendations for \(seed.id, privacy: .public) \(seed.playlistId, privacy: .public)")
             }
         } catch {
             log.notice("Mix fetch failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")

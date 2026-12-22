@@ -153,14 +153,19 @@ final class VideoService: VideoServicing {
         }
     }
     
-    func fetchMixInfoTVHTML5(id: String) async throws -> VideoInfo {
-        log.info("Fetching video infos for youtube mix id=\(id, privacy: .public)")
+    func fetchMixInfoTVHTML5(id: String, playlistId: String?) async throws -> VideoInfo {
+        log.info("Fetching video infos for youtube mix id=\(id, privacy: .public) playlistId=\(playlistId, privacy: .public)")
+        guard let playlistId else {
+            log.warning("No playlistId provided, cannot fetch mix info")
+            throw YouTubeServiceError.unknown("No playlistId provided, cannot fetch mix info")
+        }
+        
         do {
             let response = try await TVMixVideoInfosResponse.sendThrowingRequest(
                 youtubeModel: client.tvHtmlModel,
                 data: [
                     .videoId: id,
-                    .playlistId: "RD\(id)"
+                    .playlistId: playlistId
                 ]
             )
             let recommended = response.recommendedVideos.compactMap { $0 as? YTVideo }.map(Mappers.video(from:))
@@ -172,12 +177,13 @@ final class VideoService: VideoServicing {
                 channelName: response.channel?.name ?? "",
                 channelThumbnailURL: Mappers.bestThumbnailURL(response.channel?.thumbnails ?? []),
                 thumbnailURL: nil,
+                // TODO: remove hardcoded value
                 duration: TimeInterval(360),
                 viewCount: response.viewsCount.fullViewsCount.flatMap { Int($0.replacingOccurrences(of: ",", with: "")) },
                 publishedAt: nil,
                 descriptionSnippet: descriptionText,
                 isLive: false,
-                isShort: false
+                isShort: false,
             )
             return VideoInfo(
                 video: video,

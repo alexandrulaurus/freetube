@@ -35,8 +35,8 @@ enum Mappers {
             descriptionSnippet: nil,
             isLive: yt.timeLength?.lowercased() == "live",
             isShort: yt.isShort ?? false,
-            isMix: yt.timeLength?.lowercased() == "mix",
-            isUpcoming: yt.timeLength?.lowercased() == "upcoming"
+            isUpcoming: yt.timeLength?.lowercased() == "upcoming",
+            playlistId: yt.playlistId
         )
     }
 
