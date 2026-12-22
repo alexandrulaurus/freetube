@@ -161,12 +161,16 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
     }
     
     public static func decodeJSON(json: JSON) -> YTVideo? {
-        guard let videoId = json["contentId"].string, json["contentType"] != "TILE_CONTENT_TYPE_CHANNEL" else { return nil }
+        guard json["contentType"] == "TILE_CONTENT_TYPE_VIDEO" ||
+              json["contentType"] == "TILE_CONTENT_TYPE_PLAYLIST" else {
+            return nil
+        }
+        
+        guard let videoId = json["onSelectCommand", "watchEndpoint", "videoId"].string else { return nil }
         
         var video = YTVideo(videoId: videoId)
-        if json["contentType"] == "TILE_CONTENT_TYPE_PLAYLIST",
-           videoId.hasPrefix("RD") {
-            video.videoId = String(videoId.dropFirst(2))
+        if let playlistId = json["onSelectCommand", "watchEndpoint", "playlistId"].string {
+            video.playlistId = playlistId
         }
                     
         if let title = json["metadata", "tileMetadataRenderer", "title", "simpleText"].string {
