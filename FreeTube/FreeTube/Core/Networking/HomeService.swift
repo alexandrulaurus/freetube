@@ -10,14 +10,16 @@ protocol HomeServicing: Sendable {
 
 /// Wraps YouTubeKit's `HomeScreenResponse` (+Continuation) and `TrendingVideosResponse`.
 final class HomeService: HomeServicing {
+    private let preferences: UserPreferences
     private let client: YouTubeKitClient
     private let log = AppLog(subsystem: "com.leshko.freetube", category: "HomeService")
     
     private var videos: [Video]
     
-    nonisolated init(client: YouTubeKitClient = .shared) {
+    nonisolated init(client: YouTubeKitClient = .shared, preferences: UserPreferences = .shared) {
         self.client = client
         self.videos = []
+        self.preferences = preferences
     }
 
     func fetchHome() async throws -> HomeFeed {
@@ -27,7 +29,13 @@ final class HomeService: HomeServicing {
                 youtubeModel: client.tvHtmlModel,
                 data: [:]
             )
-            let newVideos = response.results.map(Mappers.video(from:))
+            let newVideos = response.results
+                .filter {
+                    let isShort = preferences.hideShorts && ($0.isShort ?? false)
+                    let isMostRelevant = preferences.hideMostRelevant && ($0.isMostRelevant ?? false)
+                    return !isShort && !isMostRelevant
+                }
+                .map(Mappers.video(from:))
             var seenIds = Set(videos.map(\.id))
             videos = newVideos.filter { seenIds.insert($0.id).inserted }
             if !videos.isEmpty {
@@ -89,7 +97,13 @@ final class HomeService: HomeServicing {
                 youtubeModel: client.tvHtmlModel,
                 data: [.continuation: continuation]
             )
-            let newVideos = response.results.map(Mappers.video(from:))
+            let newVideos = response.results
+                .filter {
+                    let isShort = preferences.hideShorts && ($0.isShort ?? false)
+                    let isMostRelevant = preferences.hideMostRelevant && ($0.isMostRelevant ?? false)
+                    return !isShort && !isMostRelevant
+                }
+                .map(Mappers.video(from:))
             var seenIds = Set(videos.map(\.id))
             videos = newVideos.filter { seenIds.insert($0.id).inserted }
             let section = HomeFeedSection(id: "home-cont-\(UUID().uuidString)", title: nil, videos: videos)

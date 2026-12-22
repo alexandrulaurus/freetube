@@ -147,9 +147,6 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
             for shelf in shelfs {
                 for tile in shelf["content", "horizontalListRenderer", "items"].arrayValue {
                     guard var video = getVideoFromTileRenderer(tile) else { continue }
-                    if let shortRenderType = shelf["tvhtml5ShelfRendererType"].string {
-                        video.isShort = shortRenderType == "TVHTML5_SHELF_RENDERER_TYPE_SHORTS"
-                    }
                     toReturn.results.append(video)
                 }
             }
@@ -178,6 +175,7 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
     }
     
     public static func decodeJSON(json: JSON) -> YTVideo? {
+        log.debug("parsing contentType=\(json["contentType"])")
         guard let videoId = json["contentId"].string else { return nil }
         
         var video = YTVideo(videoId: videoId)
@@ -212,6 +210,10 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
         // TODO:
         if let badges = json["badges"].array {
             video.memberOnly = badges.contains(where: { $0["metadataBadgeRenderer", "style"].string == "BADGE_STYLE_TYPE_MEMBERS_ONLY" })
+        }
+        
+        if json["contentType"] == "TILE_CONTENT_TYPE_SHORTS" {
+            video.isShort = true
         }
         
         if let tileHeaderRenderer = json["header", "tileHeaderRenderer"].dictionary {

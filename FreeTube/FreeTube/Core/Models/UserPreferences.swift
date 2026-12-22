@@ -126,6 +126,12 @@ final class UserPreferences {
             }
         }
     }
+    var hideShorts: Bool {
+        didSet { defaults.set(hideShorts, forKey: "hideShorts") }
+    }
+    var hideMostRelevant: Bool {
+        didSet { defaults.set(hideMostRelevant, forKey: "hideMostRelevant") }
+    }
     
     private init() {
         let defaults = UserDefaults.standard
@@ -145,6 +151,8 @@ final class UserPreferences {
         ytDlpVersion = defaults.string(forKey: "ytDlpVersion") ?? ""
         lastYtDlpUpdateRaw = defaults.double(forKey: "lastYtDlpUpdate")
         recentFetchURLsJSON = defaults.string(forKey: "recentFetchURLs") ?? "[]"
+        hideShorts = defaults.object(forKey: "hideShorts") as? Bool ?? true
+        hideMostRelevant = defaults.object(forKey: "hideMostRelevant") as? Bool ?? true
     }
 }
 
