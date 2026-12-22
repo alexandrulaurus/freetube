@@ -80,7 +80,6 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
             .forEach { shelf in
                 for tile in shelf["shelfRenderer", "content", "horizontalListRenderer", "items"].arrayValue {
                     guard let video = self.getVideoFromTileRenderer(tile) else { continue }
-                    log.debug("Found video title=\(video.title) id=\(video.videoId) channelName=\(video.channel?.name ?? "")")
                     toReturn.results.append(video)
                 }
             }
@@ -166,7 +165,6 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
     /// - `TILE_CONTENT_TYPE_SHORTS`: partially, videos may or may not be parsed, untested
     /// - `TILE_CONTENT_TYPE_EDU`: unsupported
     public static func decodeJSON(json: JSON) -> YTVideo? {
-        log.debug("parsing contentType=\(json["contentType"])")
         guard json["contentType"] != "TILE_CONTENT_TYPE_CHANNEL" else {
             return nil
         }
@@ -223,7 +221,7 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
             if let timeLength = timeStatus?["simpleText"].string {
                 video.timeLength = timeLength
             } else if timeStatus?["runs"].arrayValue.first?["text"].string != nil {
-                video.timeLength = "Mix"
+                video.timeLength = timeStatus?["runs"].arrayValue.first?["text"].string
             }
 
             if let thumbnail = tileHeaderRenderer["thumbnail"], thumbnail.dictionary != nil {

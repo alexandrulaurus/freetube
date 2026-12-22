@@ -76,7 +76,7 @@ struct FullScreenPlayer: View {
                 // item).
                 ZStack {
                     Color.black
-                    PlayerSurface(player: player.player)
+                    PlayerSurface(player: player.player, artwork: player.currentArtwork)
                     DownloadProgressOverlay(state: player.loadState)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.width * 9 / 16)

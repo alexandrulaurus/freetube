@@ -338,12 +338,18 @@ final class DownloadManager: TemporaryDownloading {
 
     // MARK: - Public surface
 
-    /// Returns the local file URL for a downloaded video, or nil if it isn't on disk.
+    /// Returns the local file URL for a downloaded video or audio file, or nil if it isn't on disk.
     /// Pure filesystem check — no I/O beyond `fileExists`. Called from SwiftUI bodies, so
     /// no logging here.
     func localFile(for videoID: String) -> URL? {
         let url = Self.fileURL(for: videoID)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        let audioOnlyUrl = Self.audioOnlyfileURL(for: videoID, ext: "m4a")
+        if FileManager.default.fileExists(atPath: url.path) {
+            return url
+        } else if FileManager.default.fileExists(atPath: audioOnlyUrl.path) {
+            return audioOnlyUrl
+        }
+        return nil
     }
 
     /// Either returns the existing local file URL, or downloads the video via yt-dlp and returns
@@ -365,14 +371,15 @@ final class DownloadManager: TemporaryDownloading {
             return try await inflightTask.value
         }
 
-        log.info("ensureDownloaded(\(video.id, privacy: .public)): checking network gate (allowCellular=\(self.preferences.allowCellularDownloads, privacy: .public))")
-        try await waitForAllowedNetwork()
+        log.info("ensureDownloaded(\(video.id, privacy: .public)): resolving download quality (cellularQualityPolicy=\(self.preferences.cellularDownloadPolicy.rawValue, privacy: .public))")
+        let downloadQuality = try await resolveDownloadQuality(quality: quality)
+        log.info("ensureDownloaded(\(video.id, privacy: .public)): resolved download quality (downloadQuality=\(downloadQuality.rawValue, privacy: .public))")
         log.info("ensureDownloaded(\(video.id, privacy: .public)): network gate passed, spawning download task")
 
         let task = Task<URL, Error> { @MainActor [weak self] in
             guard let self else { throw YouTubeServiceError.unknown(NSError(domain: "DownloadManager", code: -1)) }
             defer { self.inflight[video.id] = nil }
-            return try await self.runYoutubeDLDownload(video: video, quality: quality, priority: priority)
+            return try await self.runYoutubeDLDownload(video: video, quality: downloadQuality, priority: priority)
         }
         inflight[video.id] = task
         return try await task.value
@@ -437,7 +444,7 @@ final class DownloadManager: TemporaryDownloading {
             createdAt: .now
         ))
 
-        let destination = Self.fileURL(for: video.id)
+        let destination = (quality == .audioOnly) ? Self.audioOnlyfileURL(for: video.id, ext: "m4a") : Self.fileURL(for: video.id)
         let downloadsDir = destination.deletingLastPathComponent()
         let stem = destination.deletingPathExtension().lastPathComponent
         log.debug("yt-dlp[\(video.id, privacy: .public)] destination=\(destination.path, privacy: .public)")
@@ -503,7 +510,7 @@ final class DownloadManager: TemporaryDownloading {
             // hits "This video is not available" on kids / region-locked / age-gated videos.
             // We try clients with different PoT requirements:
             //   - `tv_samsung` - latest supported client, fetches both audio and video — broadest format coverage,
-            //   - `tv_simply` (TVHTML5 simply-embedded-player) — fails with 403 for audio
+            //   - `tv_simply` (TVHTML5_SIMPLY)
             //   - `web_creator` — creator-mode profile, also frequently PoT-exempt.
             //   - `mweb` — mobile web, broad coverage including kids content.
             //   - `web_safari` — desktop Safari, useful for live + premium content.
@@ -609,7 +616,7 @@ final class DownloadManager: TemporaryDownloading {
             }, priority: priority == .userInitiated ? .high : .low)
         } catch {
             log.error("yt-dlp[\(video.id, privacy: .public)] threw: \(String(describing: error), privacy: .public)")
-            // **Don't fail yet** — try the YouTubeKit / TVHTML5_SIMPLY_EMBEDDED_PLAYER fallback
+            // **Don't fail yet** — try the YouTubeKit fallback
             // before giving up. yt-dlp's no-JS-runtime path can produce "This video is not
             // available" for entire classes of videos (kids content, PoT-gated music videos,
             // some live recordings) where YouTubeKit's tvHtmlModel still returns playable URLs
@@ -663,7 +670,34 @@ final class DownloadManager: TemporaryDownloading {
         }
         let audioFile = intermediates.first { ["m4a", "mp3", "aac", "opus"].contains($0.pathExtension.lowercased()) }
 
-        if let videoFile, let audioFile {
+        // while this is also single file, it needs to be handled separately and remuxing
+        // a DASH fragmented m4a file when the user requests to download audio only
+        if quality == .audioOnly {
+            guard let audioFile else {
+                log.error("yt-dlp[\(video.id, privacy: .public)] audio-only download produced no audio stream")
+                throw YouTubeServiceError.audioOnlyExtractionFailed
+            }
+            log.info("yt-dlp[\(video.id, privacy: .public)] audio-only requested: remuxing \(audioFile.lastPathComponent, privacy: .public)")
+            do {
+                try await remuxAudioToDestination(input: audioFile, destination: destination)
+            } catch {
+                log.error("yt-dlp[\(video.id, privacy: .public)] Swift-side audio remux failed: \(String(describing: error), privacy: .public)")
+                publish(snapshot: DownloadTaskSnapshot(
+                    id: snapshotID,
+                    videoID: video.id,
+                    title: video.title,
+                    state: .failed("Could not remux audio"),
+                    createdAt: .now
+                ))
+                throw YouTubeServiceError.streamExtractionFailed
+            }
+
+            try? FileManager.default.removeItem(at: audioFile)
+            // Remove any unexpected intermediate files.
+            for url in intermediates where url != audioFile {
+                try? FileManager.default.removeItem(at: url)
+            }
+        } else if let videoFile, let audioFile {
             log.info("yt-dlp[\(video.id, privacy: .public)] muxing video=\(videoFile.lastPathComponent, privacy: .public) audio=\(audioFile.lastPathComponent, privacy: .public)")
             do {
                 try await muxToDestination(video: videoFile, audio: audioFile, destination: destination)
@@ -701,8 +735,7 @@ final class DownloadManager: TemporaryDownloading {
         if !FileManager.default.fileExists(atPath: destination.path) {
             log.notice("yt-dlp[\(video.id, privacy: .public)] post-mux: destination still missing — falling back to YouTubeKit/TVHTML5")
             // Mirror the catch-branch fallback for the "yt-dlp returned without writing"
-            // case. Same TVHTML5_SIMPLY_EMBEDDED_PLAYER path — bypasses PoT for video-info,
-            // then downloads via plain URLSession.
+            // case.
             do {
                 try await runYouTubeKitFallback(video: video, quality: quality, destination: destination, snapshotID: snapshotID)
             } catch {
@@ -836,11 +869,9 @@ final class DownloadManager: TemporaryDownloading {
 
     // MARK: - YouTubeKit / TVHTML5 fallback
 
+    /// TODO: might be obsolete
     /// Last-resort path that runs when yt-dlp fails to produce a usable file. Uses
-    /// `VideoService.fetchInfoViaTVHTML5` (which goes through `YouTubeKitClient.tvHtmlModel`
-    /// — TVHTML5_SIMPLY_EMBEDDED_PLAYER context, the client profile YouTube exempts from PoT
-    /// enforcement) to get fresh stream URLs, then downloads the bytes directly via
-    /// `URLSession`. If only adaptive (video-only + audio-only) streams are available, the
+    /// `VideoService.fetchInfoWithFormats` If only adaptive (video-only + audio-only) streams are available, the
     /// two pieces are muxed back into a single `.mp4` via the same `FFmpegRunner` we use for
     /// yt-dlp output.
     ///
@@ -906,35 +937,17 @@ final class DownloadManager: TemporaryDownloading {
         try await muxToDestination(video: videoFile, audio: audioFile, destination: destination)
     }
 
-    /// Two-tier format fetch for the fallback path.
+    /// TODO: Fallback path might be obsolete
     ///
-    /// 1. **`fetchInfoViaTVHTML5`** — uses `YouTubeKitClient.tvHtmlModel` (TVHTML5_SIMPLY_
-    ///    EMBEDDED_PLAYER context). PoT-exempt on the video-info side. Cheap: one HTTP call, no
-    ///    player-JS scrape. Caveat: the response carries `signatureCipher`-protected URLs for
-    ///    some videos and YouTubeKit drops those (no JS runtime to decode them on iOS), so on
-    ///    cipher-heavy content we get back zero formats.
-    ///
-    /// 2. **`fetchInfoWithFormats`** — uses `VideoInfosWithDownloadFormatsResponse`, which
+    /// 1. **`fetchInfoWithFormats`** — uses `VideoInfosWithDownloadFormatsResponse`, which
     ///    additionally scrapes the YouTube player.js and decodes signature ciphers natively
     ///    in YouTubeKit. Slower (two HTTP calls + JS parsing) but produces direct URLs even
-    ///    for cipher-protected formats. Falls through to this tier when TVHTML5 returned
-    ///    nothing usable — exactly the case the Baby-Shark video hit.
+    ///    for cipher-protected formats.
     ///
-    /// Either tier failing silently returns an empty array; the caller treats that as "no
+    /// Silent failures returns an empty array; the caller treats that as "no
     /// fallback path available" and surfaces `streamExtractionFailed`.
     private func fetchFallbackFormats(videoID: String) async -> [VideoFormat] {
         let service = VideoService()
-        do {
-            let info = try await service.fetchInfoViaTVHTML5(id: videoID)
-            let usable = info.formats.filter { $0.url != nil }
-            if !usable.isEmpty {
-                log.info("[fallback] TVHTML5 returned \(info.formats.count, privacy: .public) formats, \(usable.count, privacy: .public) with URLs")
-                return usable
-            }
-            log.notice("[fallback] TVHTML5 returned \(info.formats.count, privacy: .public) formats but 0 with direct URLs (cipher-protected); trying player.js scrape")
-        } catch {
-            log.notice("[fallback] TVHTML5 fetch failed: \(String(describing: error), privacy: .public); trying player.js scrape")
-        }
         do {
             let result = try await service.fetchInfoWithFormats(id: videoID)
             let usable = result.formats.filter { $0.url != nil }
@@ -1042,6 +1055,51 @@ final class DownloadManager: TemporaryDownloading {
 
     // MARK: - Muxing (direct ffmpeg call, no Python)
 
+    
+    /// Finalizes a DASH-fragmented M4A audio stream into a conventional M4A.
+    ///
+    /// YouTube's DASH audio streams may contain fragmented MP4 timestamps
+    /// that AVFoundation interprets incorrectly. FFmpeg rewrites the
+    /// container while preserving the original AAC audio bitstream.
+    private func remuxAudioToDestination(
+        input: URL,
+        destination: URL
+    ) async throws {
+        log.info("audio remux: input=\(input.lastPathComponent, privacy: .public)")
+        try? FileManager.default.removeItem(at: destination)
+
+        let args: [String] = [
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-loglevel", "warning",
+            "-i", input.path,
+            "-map", "0:a:0",
+            "-vn",
+            "-c:a", "copy",
+            "-movflags", "+faststart",
+            destination.path
+        ]
+        log.info("ffmpeg audio argv: \(args.joined(separator: " "), privacy: .public)")
+        let startedAt = Date()
+        let exitCode = await FFmpegRunner.shared.run(args)
+        let elapsed = Date().timeIntervalSince(startedAt)
+        log.info("ffmpeg audio remux returned exit=\(exitCode, privacy: .public) in \(String(format: "%.1f", elapsed), privacy: .public)s")
+
+        guard exitCode == 0,
+              FileManager.default.fileExists(atPath: destination.path),
+              ((try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0) > 0
+        else {
+            log.error("ffmpeg audio remux failed")
+            throw YouTubeServiceError.streamExtractionFailed
+        }
+        let asset = AVURLAsset(url: destination)
+        if let duration = try? await asset.load(.duration) {
+            log.info("ffmpeg-remuxed audio duration=\(duration.seconds, privacy: .public)s")
+        }
+    }
+
+    
     /// Combines a video-only mp4 with an audio-only m4a into a single mp4 using `ffmpeg -c copy`.
     ///
     /// **Why ffmpeg:** yt-dlp delivers YouTube's DASH-fragmented mp4. AVFoundation parses these
@@ -1252,6 +1310,12 @@ final class DownloadManager: TemporaryDownloading {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return docs.appendingPathComponent("\(videoID).mp4")
     }
+    
+    /// audio only version of `fileURL(for: videoID: String)`
+    static func audioOnlyfileURL(for videoID: String, ext: String) -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return docs.appendingPathComponent("\(videoID).\(ext)")
+    }
 
     /// Builds a yt-dlp `-f` format string honoring the user's quality preference.
     ///
@@ -1346,16 +1410,18 @@ final class DownloadManager: TemporaryDownloading {
         pathMonitor.start(queue: DispatchQueue(label: "DownloadManager.path"))
     }
 
-    private func waitForAllowedNetwork() async throws {
-        // Permissive default: if the user allows cellular, never block.
-        if preferences.allowCellularDownloads { return }
+    private func resolveDownloadQuality(quality: VideoQuality) async throws -> VideoQuality {
         let path = currentPath ?? pathMonitor.currentPath
-        if path.usesInterfaceType(.wifi) { return }
-        throw YouTubeServiceError.network(NSError(
-            domain: "FreeTube.DownloadManager",
-            code: -1,
-            userInfo: [NSLocalizedDescriptionKey: "Cellular downloads are disabled in Settings, but Wi-Fi isn't currently available."]
-        ))
+        let isOnWiFi = path.usesInterfaceType(.wifi) == true
+        switch preferences.cellularDownloadPolicy {
+        case .preferred:
+            return quality
+        case .audioOnly:
+            return isOnWiFi ? quality : .audioOnly
+        case .disabled:
+            guard isOnWiFi else { throw YouTubeServiceError.cellularDownloadsDisabled }
+            return quality
+        }
     }
 
     private func publish(snapshot: DownloadTaskSnapshot) {

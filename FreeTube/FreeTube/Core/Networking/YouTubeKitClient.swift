@@ -15,11 +15,7 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
     /// but its per-format `/videoplayback` URLs are PoT-protected → segment fetches 403.
     let model = YouTubeModel()
 
-    /// Alternate model identified as `TVHTML5_SIMPLY_EMBEDDED_PLAYER`. This client is exempt from
-    /// YouTube's Proof-of-Origin-Token enforcement, so its `/videoplayback` URLs play without 403.
-    /// Used as the fallback in `VideoService.fetchInfoViaTVHTML5(id:)` when the iOS client returns
-    /// only PoT-protected adaptive streams. Shares the visitor token from `model` so YouTube treats
-    /// them as the same anonymous session.
+    /// Alternate model identified as `TVHTML5
     let tvHtmlModel = YouTubeModel()
 
     private let log = AppLog(subsystem: "com.leshko.freetube", category: "YouTubeKitClient")
@@ -30,7 +26,6 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
 
     private func installTVHTML5Overrides() {
         // Overrides of YouTubeKit requests
-        installVideoInfosTVHTML5Overrides()
         installSubscriptionFeedTVHTML5Overrides()
         installSubscriptionFeedContinuationTVHTML5Overrides()
         installHomeScreenFeedTVHTML5Overrides()
@@ -330,37 +325,6 @@ nonisolated final class YouTubeKitClient: @unchecked Sendable {
         }
         
         tvHtmlModel.customHeadersFunctions["channelSubscriptions"] = headers
-    }
-    
-    /// Replaces the `.videoInfos` request the default `YouTubeKitClient.tvHtmlModel` would otherwise
-    /// build for the IOS client. Mirrors YouTubeKit's own `getFormatsHeaders()` structure but with
-    /// the `TVHTML5_SIMPLY_EMBEDDED_PLAYER` payload that NewPipe / yt-dlp use to side-step PoT.
-    private func installVideoInfosTVHTML5Overrides() {
-        let bodyPrefix = #"{"context":{"client":{"clientName":"TVHTML5_SIMPLY_EMBEDDED_PLAYER","clientVersion":"2.0","clientScreen":"EMBED","platform":"TV","hl":"en","gl":"US","clientFormFactor":"UNKNOWN_FORM_FACTOR"},"thirdParty":{"embedUrl":"https://www.youtube.com/"}},"contentCheckOk":true,"racyCheckOk":true,"videoId":""#
-        let headers = HeadersList(
-            url: URL(string: "https://www.youtube.com/youtubei/v1/player")!,
-            method: .POST,
-            headers: [
-                HeadersList.Header(name: "Accept", content: "*/*"),
-                HeadersList.Header(name: "Accept-Encoding", content: "gzip, deflate, br"),
-                HeadersList.Header(name: "Host", content: "www.youtube.com"),
-                HeadersList.Header(name: "User-Agent", content: "Mozilla/5.0 (PlayStation; PlayStation 4/12.55) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Safari/605.1.15"),
-                HeadersList.Header(name: "Content-Type", content: "application/json"),
-                HeadersList.Header(name: "Origin", content: "https://www.youtube.com"),
-                HeadersList.Header(name: "Referer", content: "https://www.youtube.com/")
-            ],
-            customHeaders: [
-                "X-Goog-Visitor-Id": .visitorData
-            ],
-            addQueryAfterParts: [
-                HeadersList.AddQueryInfo(index: 0, encode: false, content: .query)
-            ],
-            httpBody: [bodyPrefix, "\"}"],
-            parameters: [
-                HeadersList.ParameterToAdd(name: "prettyPrint", content: "false")
-            ]
-        )
-        tvHtmlModel.customHeaders[.videoInfos] = headers
     }
 
     /// Current cookie header string as YouTubeKit holds it. Read-only mirror of

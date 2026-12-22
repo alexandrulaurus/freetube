@@ -174,8 +174,12 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
         return channel
     }
     
+    /// "tileRenderer" parser, supports:
+    /// - `TILE_CONTENT_TYPE_VIDEO`: fully
+    /// - `TILE_CONTENT_TYPE_PLAYLIST`: fully
+    /// - `TILE_CONTENT_TYPE_SHORTS`: partially, videos may or may not be parsed, untested
+    /// - `TILE_CONTENT_TYPE_EDU`: unsupported
     public static func decodeJSON(json: JSON) -> YTVideo? {
-        log.debug("parsing contentType=\(json["contentType"])")
         guard let videoId = json["contentId"].string else { return nil }
         
         var video = YTVideo(videoId: videoId)
@@ -217,11 +221,18 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
         }
         
         if let tileHeaderRenderer = json["header", "tileHeaderRenderer"].dictionary {
-            let timeStatusRenderer = tileHeaderRenderer["thumbnailOverlays"]?
+            let timeStatus = tileHeaderRenderer["thumbnailOverlays"]?
                 .arrayValue
-                .first { $0["thumbnailOverlayTimeStatusRenderer"]["text"]["simpleText"].string != nil }
-            if let timeLength = timeStatusRenderer?["thumbnailOverlayTimeStatusRenderer"]["text"]["simpleText"].string {
+                .compactMap { $0["thumbnailOverlayTimeStatusRenderer"]["text"] }
+                .first {
+                    $0["simpleText"].string != nil ||
+                    $0["runs"].arrayValue.first?["text"].string != nil
+                }
+
+            if let timeLength = timeStatus?["simpleText"].string {
                 video.timeLength = timeLength
+            } else if timeStatus?["runs"].arrayValue.first?["text"].string != nil {
+                video.timeLength = timeStatus?["runs"].arrayValue.first?["text"].string
             }
             if let thumbnail = tileHeaderRenderer["thumbnail"],
                thumbnail.dictionary != nil {

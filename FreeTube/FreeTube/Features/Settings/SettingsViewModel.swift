@@ -16,10 +16,10 @@ final class SettingsViewModel {
         get { preferences.appearanceMode }
         set { preferences.appearanceMode = newValue }
     }
-
-    var allowCellularDownloads: Bool {
-        get { preferences.allowCellularDownloads }
-        set { preferences.allowCellularDownloads = newValue }
+    
+    var cellularDownloadPolicy: CellularDownloadPolicy {
+        get { preferences.cellularDownloadPolicy }
+        set { preferences.cellularDownloadPolicy = newValue }
     }
 
     var alwaysDownloadBeforePlayback: Bool {

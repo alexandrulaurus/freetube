@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import AVKit
 import Combine
 import Kingfisher
 import OSLog
@@ -83,6 +84,7 @@ final class PlayerStateManager {
     private var itemErrorLogObservation: NSObjectProtocol?
     private var playerErrorObservation: NSKeyValueObservation?
     private var defaultRateObservation: NSKeyValueObservation?
+    
     init(
         queue: QueueManager? = nil,
         resolver: (any PlaybackResolving)? = nil,
@@ -441,8 +443,11 @@ final class PlayerStateManager {
                 priority: .userInitiated
             )
             log.info("resolveAndPlay: local file \(playbackURL.path, privacy: .public)")
+        } catch YouTubeServiceError.cellularDownloadsDisabled {
+            log.error("resolveAndPlay: download path FAILED for \(video.id, privacy: .public): Cellular downloads disabled, skipping download)")
+            return
         } catch {
-            log.error("resolveAndPlay: download path FAILED for \(video.id, privacy: .public): \(String(describing: error), privacy: .public) — trying remote stream")
+            log.error("resolveAndPlay: download path FAILED for \(video.id, privacy: .public): reason=\(String(describing: error), privacy: .public) — trying remote stream")
             if let streamURL = await resolveStreamingURL(videoID: video.id, quality: preferences.preferredQuality) {
                 log.info("resolveAndPlay: streaming \(streamURL.absoluteString, privacy: .public)")
                 playbackURL = streamURL
@@ -531,30 +536,22 @@ final class PlayerStateManager {
         }
     }
 
-    /// Last-ditch URL resolver. Walks four tiers, returning the first one that produces a URL
+    /// Last-ditch URL resolver. Walks 2 tiers, returning the first one that produces a URL
     /// `AVPlayer` can open directly:
     ///   1. iOS-client HLS manifest (adaptive bitrate, best playback experience)
     ///   2. iOS-client progressive MP4 (muxed audio+video, no n-decoding needed)
-    ///   3. TVHTML5 HLS manifest
-    ///   4. TVHTML5 progressive MP4
     ///
     /// Why HLS is preferred: HLS chunks use short-lived signatures attached to the manifest
     /// rather than the player.js-derived `n` cipher, and YouTube doesn't typically PoT-stamp
     /// HLS the way it does DASH. When HLS isn't exposed (some kids/family content), the iOS
     /// client's `defaultFormats` still include direct progressive URLs that work without the
-    /// player.js scrape — that's our second tier. Returns nil only when all four tiers fail.
+    /// player.js scrape — that's our second tier. Returns nil only when all 2 tiers fail.
     private func resolveStreamingURL(videoID: String, quality: VideoQuality) async -> URL? {
+        // TODO: returns HLS streams but fails with Segment exceeds specified bandwith for variant, might be obsolete
         let service = VideoService()
         if let info = try? await service.fetchInfo(id: videoID) {
             if let hls = info.streamingURL { return hls }
             logFormats(videoID: videoID, source: "IOS", formats: info.formats)
-            if let progressive = Self.pickProgressiveURL(from: info.formats, maxHeight: quality.heightCap ?? .max) {
-                return progressive
-            }
-        }
-        if let info = try? await service.fetchInfoViaTVHTML5(id: videoID) {
-            if let hls = info.streamingURL { return hls }
-            logFormats(videoID: videoID, source: "TVHTML5", formats: info.formats)
             if let progressive = Self.pickProgressiveURL(from: info.formats, maxHeight: quality.heightCap ?? .max) {
                 return progressive
             }

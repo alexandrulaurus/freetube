@@ -21,16 +21,6 @@ final class UserPreferences {
     var alwaysDownloadBeforePlayback: Bool {
         didSet { defaults.set(alwaysDownloadBeforePlayback, forKey: "alwaysDownloadBeforePlayback") }
     }
-    /// When `true`, downloads (and playback-time fetches, since those use the same path) are
-    /// allowed to run over cellular. Default is `true` — permissive — so a fresh install
-    /// works out of the box on a phone without Wi-Fi. Users who pay per MB can disable this
-    /// and the network gate in `DownloadManager.waitForAllowedNetwork` will throw until
-    /// Wi-Fi comes back. Was previously stored under the `wifiOnlyDownloads` key with the
-    /// opposite meaning (true = blocked on cellular); fresh key here so the default flips
-    /// cleanly for existing installs.
-    var allowCellularDownloads: Bool {
-        didSet { defaults.set(allowCellularDownloads, forKey: "allowCellularDownloads") }
-    }
     var autoplayNext: Bool {
         didSet { defaults.set(autoplayNext, forKey: "autoplayNext") }
     }
@@ -132,13 +122,28 @@ final class UserPreferences {
     var hideMostRelevant: Bool {
         didSet { defaults.set(hideMostRelevant, forKey: "hideMostRelevant") }
     }
+    /// When `.preferred`, downloads (and playback-time fetches, since those use the same path) are
+    /// allowed to run over cellular and pick the value in `preferredQuality`.
+    /// When `.audioOnly`, downloads (and playback-time fetches, since those use the same path) are
+    /// allowed to run over cellular and pick `.audioOnly`.
+    /// When `.disabled`, downloads (and playback-time fetches, since those use the same path) are
+    /// not allowed to run over cellular
+    /// Default is `.preferred` — permissive — so a fresh install works out of the box on a phone without Wi-Fi.
+    /// Users who pay per MB can disable this and the network gate in `DownloadManager.waitForAllowedNetwork`
+    /// will throw unitl WI-FI comes back
+    var cellularDownloadPolicyRaw: String {
+        didSet { defaults.set(cellularDownloadPolicyRaw, forKey: "cellularDownloadPolicyRaw") }
+    }
+    var cellularDownloadPolicy: CellularDownloadPolicy {
+        get { CellularDownloadPolicy(rawValue: cellularDownloadPolicyRaw) ?? .preferred }
+        set { cellularDownloadPolicyRaw = newValue.rawValue }
+    }
     
     private init() {
         let defaults = UserDefaults.standard
 
         preferredQualityRaw = defaults.string(forKey: "preferredQuality") ?? VideoQuality.p360.rawValue
         alwaysDownloadBeforePlayback = defaults.object(forKey: "alwaysDownloadBeforePlayback") as? Bool ?? false
-        allowCellularDownloads = defaults.object(forKey: "allowCellularDownloads") as? Bool ?? true
         autoplayNext = defaults.object(forKey: "autoplayNext") as? Bool ?? true
         logToFile = defaults.object(forKey: "logToFile") as? Bool ?? false
         prefetchNextInQueue = defaults.object(forKey: "prefetchNextInQueue") as? Bool ?? true
@@ -153,6 +158,7 @@ final class UserPreferences {
         recentFetchURLsJSON = defaults.string(forKey: "recentFetchURLs") ?? "[]"
         hideShorts = defaults.object(forKey: "hideShorts") as? Bool ?? true
         hideMostRelevant = defaults.object(forKey: "hideMostRelevant") as? Bool ?? true
+        cellularDownloadPolicyRaw = defaults.string(forKey: "cellularDownloadPolicyRaw") ?? CellularDownloadPolicy.preferred.rawValue
     }
 }
 
@@ -222,6 +228,21 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
         case .system: return nil
         case .light: return .light
         case .dark: return .dark
+        }
+    }
+}
+
+enum CellularDownloadPolicy: String, CaseIterable, Identifiable, Sendable {
+    var id: String { rawValue }
+    case disabled
+    case preferred
+    case audioOnly
+    
+    var displayName: String {
+        switch self {
+        case .disabled: return "Disabled"
+        case .preferred: return "As Wi-Fi"
+        case .audioOnly: return "Audio only"
         }
     }
 }
