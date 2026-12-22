@@ -524,6 +524,7 @@
       }
     },
     "Allow cellular data" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -726,6 +727,9 @@
           }
         }
       }
+    },
+    "Cellular download policy" : {
+
     },
     "Channel" : {
       "extractionState" : "stale",

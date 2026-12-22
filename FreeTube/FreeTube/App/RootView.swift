@@ -63,10 +63,12 @@ struct RootView: View {
             SettingsScreen()
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag(Tab.settings)
-            // maybe move it to downloads screen
-            FetchScreen()
-                .tabItem { Label("Link", systemImage: "link") }
-                .tag(Tab.link)
+            // TODO: fix
+            // maybe move it to downloads screen, commenting for now since it's
+            // not using the same yt-dlp path as the video play path and fails
+//            FetchScreen()
+//                .tabItem { Label("Link", systemImage: "link") }
+//                .tag(Tab.link)
         }
         .popup(
             isBarPresented: $player.miniPlayerVisible,
