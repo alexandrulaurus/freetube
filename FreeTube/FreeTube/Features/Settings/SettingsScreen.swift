@@ -47,13 +47,22 @@ struct SettingsScreen: View {
                 } footer: {
                     Text("Videos download to your device before playback. Lower qualities save space and download faster.")
                 }
+                
+                Section {
+                    Toggle("Hide shorts", isOn: Bindable(model).hideShorts)
+                    Toggle("Hide most relevant", isOn: Bindable(model).hideMostRelevant)
+                } header: {
+                    Text("Feed")
+                } footer: {
+                    Text("Account feed settings.")
+                }
 
                 Section {
                     Toggle("Sync watch history", isOn: Bindable(model).syncWatchHistory)
                 } header: {
                     Text("History")
                 } footer: {
-                    Text("Sync your local watch history with Youtube")
+                    Text("Sync your local watch history with Youtube.")
                 }
                 
                 Section("Search") {

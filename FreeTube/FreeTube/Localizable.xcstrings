@@ -417,6 +417,9 @@
         }
       }
     },
+    "Account feed settings." : {
+
+    },
     "Add to favorites" : {
       "localizations" : {
         "de" : {
@@ -2305,6 +2308,9 @@
         }
       }
     },
+    "Feed" : {
+
+    },
     "Fetch" : {
       "localizations" : {
         "de" : {
@@ -2646,6 +2652,12 @@
           }
         }
       }
+    },
+    "Hide most relevant" : {
+
+    },
+    "Hide shorts" : {
+
     },
     "History" : {
       "localizations" : {
@@ -6635,7 +6647,7 @@
     "Sync watch history" : {
 
     },
-    "Sync your local watch history with Youtube" : {
+    "Sync your local watch history with Youtube." : {
 
     },
     "Tap a video to play — it will be saved here automatically." : {

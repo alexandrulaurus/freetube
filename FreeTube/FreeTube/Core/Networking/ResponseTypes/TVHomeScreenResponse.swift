@@ -160,12 +160,16 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
         return nil
     }
     
+    /// "tileRenderer" parser, supports:
+    /// - `TILE_CONTENT_TYPE_VIDEO`: fully
+    /// - `TILE_CONTENT_TYPE_PLAYLIST`: fully
+    /// - `TILE_CONTENT_TYPE_SHORTS`: partially, videos may or may not be parsed, untested
+    /// - `TILE_CONTENT_TYPE_EDU`: unsupported
     public static func decodeJSON(json: JSON) -> YTVideo? {
-        guard json["contentType"] == "TILE_CONTENT_TYPE_VIDEO" ||
-              json["contentType"] == "TILE_CONTENT_TYPE_PLAYLIST" else {
+        log.debug("parsing contentType=\(json["contentType"])")
+        guard json["contentType"] != "TILE_CONTENT_TYPE_CHANNEL" else {
             return nil
         }
-        
         guard let videoId = json["onSelectCommand", "watchEndpoint", "videoId"].string else { return nil }
         
         var video = YTVideo(videoId: videoId)
@@ -201,6 +205,10 @@ public struct TVHomeScreenResponse: AuthenticatedContinuableResponse {
         // TODO: revisit this
         if let badges = json["badges"].array {
             video.memberOnly = badges.contains(where: { $0["metadataBadgeRenderer", "style"].string == "BADGE_STYLE_TYPE_MEMBERS_ONLY" })
+        }
+        
+        if json["contentType"] == "TILE_CONTENT_TYPE_SHORTS" {
+            video.isShort = true
         }
         
         if let tileHeaderRenderer = json["header", "tileHeaderRenderer"].dictionary {

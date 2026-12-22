@@ -41,6 +41,16 @@ final class SettingsViewModel {
         get { preferences.syncWatchHistory }
         set { preferences.syncWatchHistory = newValue }
     }
+    
+    var hideShorts: Bool {
+        get { preferences.hideShorts }
+        set { preferences.hideShorts = newValue }
+    }
+    
+    var hideMostRelevant: Bool {
+        get { preferences.hideMostRelevant }
+        set { preferences.hideMostRelevant = newValue }
+    }
 
     // MARK: - Diagnostics
 

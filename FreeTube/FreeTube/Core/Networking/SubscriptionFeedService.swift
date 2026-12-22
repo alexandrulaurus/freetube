@@ -13,13 +13,16 @@ protocol SubscriptionFeedLoading: Sendable {
     func fetchMore(continuation: String) async throws -> SubscriptionFeed
 }
 
-/// Wraps YouTubeKit's `AccountSubscriptionsFeedResponse` and `TVAccountSubscriptionsFeedResponse` (+Continuation)
+/// Wraps YouTubeKit's `TVAccountSubscriptionsFeedResponse` and `TVAccountSubscriptionsFeedResponse` (+Continuation)
 final class SubscriptionFeedService: SubscriptionFeedLoading {
+    private let preferences: UserPreferences
     private let client: YouTubeKitClient
     private let log = AppLog(subsystem: "com.leshko.freetube", category: "SubscriptionFeedService")
 
-    nonisolated init(client: YouTubeKitClient = .shared) {
+    nonisolated init(client: YouTubeKitClient = .shared,
+                     preferences: UserPreferences = .shared) {
         self.client = client
+        self.preferences = preferences
     }
 
     func fetchFeed() async throws -> SubscriptionFeed {
@@ -31,12 +34,10 @@ final class SubscriptionFeedService: SubscriptionFeedLoading {
             )
             log.info("subscriptions fetchFeed videos=\(response.results.map(\.videoId))")
             
-            // TODO: add settings configuration for filtering these
-            // TODO: shorts dont' have dedicated row
             let videos = response.results
                 .filter {
-                    let isShort = $0.isShort ?? false
-                    let isMostRelevant = $0.isMostRelevant ?? false
+                    let isShort = preferences.hideShorts && ($0.isShort ?? false)
+                    let isMostRelevant = preferences.hideMostRelevant && ($0.isMostRelevant ?? false)
                     return !isShort && !isMostRelevant
                 }
                 .map(Mappers.video(from:))
@@ -71,8 +72,8 @@ final class SubscriptionFeedService: SubscriptionFeedLoading {
             
             let videos = videosResponse.results
                 .filter {
-                    let isShort = $0.isShort ?? false
-                    let isMostRelevant = $0.isMostRelevant ?? false
+                    let isShort = preferences.hideShorts && ($0.isShort ?? false)
+                    let isMostRelevant = preferences.hideMostRelevant && ($0.isMostRelevant ?? false)
                     return !isShort && !isMostRelevant
                 }
                 .map { video in
