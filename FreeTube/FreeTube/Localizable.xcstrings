@@ -5127,9 +5127,6 @@
         }
       }
     },
-    "Register history on Youtube" : {
-
-    },
     "Remove" : {
       "localizations" : {
         "de" : {
@@ -6634,6 +6631,12 @@
           }
         }
       }
+    },
+    "Sync watch history" : {
+
+    },
+    "Sync your local watch history with Youtube" : {
+
     },
     "Tap a video to play — it will be saved here automatically." : {
       "extractionState" : "stale",

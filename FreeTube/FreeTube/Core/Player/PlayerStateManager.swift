@@ -210,6 +210,21 @@ final class PlayerStateManager {
         internalLoad(video, loadMore: false)
     }
     
+    private func syncWatchHistory(_ video: Video) {
+        // flush previous session and initialize a new one; fresh start is a no-op but crucially saves videoId
+        if self.preferences.syncWatchHistory {
+            let flushPreviousSession = watchTimeTracker.beginSession(
+                videoId: video.id,
+                cpn: VideoStatsService.generateCPN(),
+                previousPosition: elapsed,
+                previousDuration: duration
+            )
+            Task {
+                await flushPreviousSession()
+            }
+        }
+    }
+    
     private func internalLoad(_ video: Video, autoplay: Bool = true, loadMore: Bool = true) {
         log.info("internalLoad(\(video.id, privacy: .public)) queueSize=\(self.queue.items.count) autoplay=\(autoplay, privacy: .public) enqueue=\(loadMore)")
         // Pause and tear down anything currently playing. Otherwise we'd keep streaming audio from
@@ -223,16 +238,7 @@ final class PlayerStateManager {
             log.debug("load: clearing AVQueuePlayer items (\(self.player.items().count, privacy: .public) entries)")
             player.removeAllItems()
         }
-        // flush previous session and initialize a new one; fresh start is a no-op but crucially saves videoId
-        let flushPreviousSession = watchTimeTracker.beginSession(
-            videoId: video.id,
-            cpn: VideoStatsService.generateCPN(),
-            previousPosition: elapsed,
-            previousDuration: duration
-        )
-        Task {
-            await flushPreviousSession()
-        }
+        syncWatchHistory(video)
         currentVideo = video
         // Keep the queue coherent. Fresh taps from search/home append the video; subsequent calls
         // from `playNext()` / `playPrevious()` find it already there and just update `currentIndex`.
@@ -245,8 +251,9 @@ final class PlayerStateManager {
         // that's what showed phantom progress bars on cells the user never played.
         elapsed = 0
         duration = 0
-        // local history
-        recordWatchHistory(video: video)
+        // TODO: revist
+        // TODO: local history is unused but it could be used in the future for local watch time tracking and resume playing
+        // recordWatchHistory(video: video)
         refreshArtwork(for: video)
         Task { await resolveAndPlay(video: video, autoplay: autoplay, loadMore: loadMore) }
         Task { await fetchVideoInfos(video: video) }
@@ -278,25 +285,6 @@ final class PlayerStateManager {
         progressObservationTask = nil
     }
 
-    /// Upserts a `WatchHistoryEntry` so the Library's "Recents" section reflects what the user
-    /// played. Same-id taps just bump `watchedAt` so the row floats to the top. The actor hop keeps
-    /// the SQL write off the main thread; @Query observers see the change automatically once the
-    /// background context saves.
-    private func recordWatchHistory(video: Video) {
-        let videoID = video.id
-        let title = video.title
-        let channelName = video.channelName
-        let thumbnailURL = video.thumbnailURL
-        Task {
-            await PersistenceWriter.shared.upsertWatchHistory(
-                videoID: videoID,
-                title: title,
-                channelName: channelName,
-                thumbnailURL: thumbnailURL
-            )
-        }
-    }
-
     func play() {
         log.info("play()")
         player.play()
@@ -308,7 +296,7 @@ final class PlayerStateManager {
         player.pause()
         isPlaying = false
         
-        if elapsed > 0, duration > 0 {
+        if preferences.syncWatchHistory, elapsed > 0, duration > 0 {
             Task {
                 await self.watchTimeTracker.checkpoint(
                     position: elapsed,
@@ -413,8 +401,8 @@ final class PlayerStateManager {
     
     private func fetchVideoInfos(video: Video) async {
         // playback tracking requires fetching video infos
-        guard self.preferences.reportWatchHistory else {
-            log.info("Reporting watch history on Youtube is disabled")
+        guard self.preferences.syncWatchHistory else {
+            log.info("Sync watch history to Youtube is disabled")
             return
         }
         do {
@@ -674,7 +662,9 @@ final class PlayerStateManager {
                     let total = item.duration.seconds
                     if total.isFinite { self.duration = total }
                 }
-                await self.watchTimeTracker.checkpointIfDue(position: self.elapsed, duration: self.duration)
+                if self.preferences.syncWatchHistory {
+                    await self.watchTimeTracker.checkpointIfDue(position: self.elapsed, duration: self.duration)
+                }
                 self.updateNowPlaying()
             }
         }

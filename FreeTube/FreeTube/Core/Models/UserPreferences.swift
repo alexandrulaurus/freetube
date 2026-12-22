@@ -49,8 +49,8 @@ final class UserPreferences {
         didSet { defaults.set(prefetchNextInQueue, forKey: "prefetchNextInQueue") }
     }
     /// Sync watch history on Youtube
-    var reportWatchHistory: Bool {
-        didSet { defaults.set(reportWatchHistory, forKey: "reportWatchHistory") }
+    var syncWatchHistory: Bool {
+        didSet { defaults.set(syncWatchHistory, forKey: "syncWatchHistory") }
     }
     var restrictedSearchMode: Bool {
         didSet { defaults.set(restrictedSearchMode, forKey: "restrictedSearchMode") }
@@ -136,7 +136,7 @@ final class UserPreferences {
         autoplayNext = defaults.object(forKey: "autoplayNext") as? Bool ?? true
         logToFile = defaults.object(forKey: "logToFile") as? Bool ?? false
         prefetchNextInQueue = defaults.object(forKey: "prefetchNextInQueue") as? Bool ?? true
-        reportWatchHistory = defaults.object(forKey: "reportWatchHistory") as? Bool ?? true
+        syncWatchHistory = defaults.object(forKey: "syncWatchHistory") as? Bool ?? true
         restrictedSearchMode = defaults.object(forKey: "restrictedSearchMode") as? Bool ?? false
         appearanceModeRaw = defaults.string(forKey: "appearanceMode") ?? AppearanceMode.system.rawValue
         downloadCacheLimitRaw = defaults.string(forKey: "downloadCacheLimit") ?? DownloadCacheLimit.unlimited.rawValue
