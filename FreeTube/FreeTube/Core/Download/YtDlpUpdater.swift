@@ -45,7 +45,7 @@ final class YtDlpUpdater {
     static let ttl: TimeInterval = 7 * 24 * 60 * 60
 
     private let log = AppLog(subsystem: "com.leshko.freetube", category: "YtDlpUpdater")
-    private let preferences = UserPreferences()
+    private let preferences = UserPreferences.shared
 
     /// True while a download is in flight. Settings observes this to disable the button and
     /// show a progress indicator. `@Observable`-friendly via `@MainActor` isolation — SwiftUI

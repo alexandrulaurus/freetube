@@ -327,7 +327,7 @@ final class DownloadManager: TemporaryDownloading {
     /// Coalesces concurrent `ensureDownloaded` calls for the same video so we don't start two
     /// downloads in parallel for the same id (which would race on the destination path).
     private var inflight: [String: Task<URL, Error>] = [:]
-    private let preferences = UserPreferences()
+    private let preferences = UserPreferences.shared
     @ObservationIgnored private let log = AppLog(subsystem: "com.leshko.freetube", category: "DownloadManager")
     @ObservationIgnored private let pathMonitor = NWPathMonitor()
     private var currentPath: NWPath?
@@ -825,7 +825,7 @@ final class DownloadManager: TemporaryDownloading {
     /// download is preserved (the one we just persisted), so this never sabotages the playback
     /// request that triggered it. Now driven by `DownloadsStore` over the filesystem.
     private func enforceCacheLimit() {
-        let limit = UserPreferences().downloadCacheLimit.bytes
+        let limit = UserPreferences.shared.downloadCacheLimit.bytes
         DownloadsStore.shared.enforceCacheLimit(limit)
     }
 

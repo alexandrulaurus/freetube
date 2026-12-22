@@ -42,7 +42,7 @@ final class URLDownloadManager {
     // particular) can read these without hopping back to the main actor for every log
     // line / cookie peek.
     @ObservationIgnored private nonisolated let log = AppLog(subsystem: "com.leshko.freetube", category: "URLDownloadManager")
-    @ObservationIgnored private nonisolated let preferences = UserPreferences()
+    @ObservationIgnored private nonisolated let preferences = UserPreferences.shared
 
     private init() {}
 

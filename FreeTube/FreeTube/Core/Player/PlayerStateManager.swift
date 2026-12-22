@@ -91,7 +91,7 @@ final class PlayerStateManager {
     ) {
         self.queue = queue ?? QueueManager()
         self.resolver = resolver ?? PlaybackResolver()
-        self.preferences = preferences ?? UserPreferences()
+        self.preferences = preferences ?? UserPreferences.shared
         self.watchTimeTracker = watchTimeTracker ?? WatchTimeTracker()
         // Keep the audio track running when the player view goes off-screen (popup minimize, app
         // backgrounded). Without this, AVPlayer pauses video tracks as soon as their pixel buffer
