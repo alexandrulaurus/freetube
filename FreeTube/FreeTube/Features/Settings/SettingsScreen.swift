@@ -48,8 +48,12 @@ struct SettingsScreen: View {
                     Text("Videos download to your device before playback. Lower qualities save space and download faster.")
                 }
 
-                Section("History") {
-                    Toggle("Register history on Youtube", isOn: Bindable(model).reportWatchHistory)
+                Section {
+                    Toggle("Sync watch history", isOn: Bindable(model).syncWatchHistory)
+                } header: {
+                    Text("History")
+                } footer: {
+                    Text("Sync your local watch history with Youtube")
                 }
                 
                 Section("Search") {
