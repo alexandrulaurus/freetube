@@ -15,7 +15,7 @@ final class SearchViewModel {
     var errorState: ErrorState?
 
     private let service: any SearchServicing
-    private let preferences = UserPreferences()
+    private let preferences = UserPreferences.shared
     private let log = AppLog(subsystem: "com.leshko.freetube", category: "SearchViewModel")
 
     private var autocompleteTask: Task<Void, Never>?

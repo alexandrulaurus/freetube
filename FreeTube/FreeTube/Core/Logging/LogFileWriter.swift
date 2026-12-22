@@ -36,7 +36,7 @@ final class LogFileWriter {
     @ObservationIgnored private var fileHandle: FileHandle?
     @ObservationIgnored private var lastEntryDate: Date = .distantPast
     @ObservationIgnored private var flushTask: Task<Void, Never>?
-    @ObservationIgnored private let preferences = UserPreferences()
+    @ObservationIgnored private let preferences = UserPreferences.shared
     @ObservationIgnored private let log = AppLog(subsystem: "com.leshko.freetube", category: "LogFileWriter")
 
     /// Subsystem we filter the OSLogStore by. The app uses one subsystem; keeping the
@@ -49,7 +49,7 @@ final class LogFileWriter {
     private init() {
         // Read the persisted flag synchronously so the writer starts immediately on first
         // launch if the user had it enabled previously.
-        isEnabled = UserPreferences().logToFile
+        isEnabled = UserPreferences.shared.logToFile
         if isEnabled {
             start()
         }

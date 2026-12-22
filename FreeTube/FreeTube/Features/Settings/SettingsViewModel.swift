@@ -5,7 +5,7 @@ import Observation
 @Observable
 @MainActor
 final class SettingsViewModel {
-    var preferences = UserPreferences()
+    let preferences = UserPreferences.shared
 
     var preferredQuality: VideoQuality {
         get { preferences.preferredQuality }
@@ -73,7 +73,7 @@ final class SettingsViewModel {
             // Apply the new cap immediately so the user doesn't have to download a new video to
             // see eviction kick in. `DownloadsStore.enforceCacheLimit` no-ops on `.unlimited`
             // (nil bytes) and posts the change notification once files have been removed.
-            DownloadsStore.shared.enforceCacheLimit(newValue.bytes)
+            DownloadsStore.shared.enforceCacheLimit(downloadCacheLimit.bytes)
         }
     }
 
