@@ -20,8 +20,8 @@ struct Video: Identifiable, Hashable, Sendable {
     let descriptionSnippet: String?
     let isLive: Bool
     let isShort: Bool
-    var isMix: Bool = false
     var isUpcoming: Bool = false
+    var playlistId: String?
 }
 
 extension Video {
@@ -42,7 +42,6 @@ extension Video {
         descriptionSnippet: String?,
         isLive: Bool,
         isShort: Bool,
-        isMix: Bool = false,
         isUpcoming: Bool = false
     ) {
         self.init(
@@ -59,7 +58,6 @@ extension Video {
             descriptionSnippet: descriptionSnippet,
             isLive: isLive,
             isShort: isShort,
-            isMix: isMix,
             isUpcoming: isUpcoming
         )
     }
@@ -74,7 +72,7 @@ extension Video {
         guard let duration else {
             if isLive { return "Live" }
             if isUpcoming { return "Upcoming" }
-            if isMix { return "Mix" }
+            if playlistId != nil { return "Mix" }
             return ""
         }
         let total = Int(duration)

@@ -121,8 +121,8 @@ struct HomeScreen: View {
                 ForEach(section.videos) { video in
                     VideoCard(video: video,
                               onTap: {
-                        if video.isMix {
-                            player.load(video, contextOverride: .radioMix)
+                        if video.playlistId != nil {
+                            player.load(video, contextOverride: .generatedPlaylist)
                         } else {
                             player.load(video)
                         }
