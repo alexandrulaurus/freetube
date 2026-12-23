@@ -123,6 +123,7 @@ public struct TVMixVideoInfosResponse: YouTubeResponse {
         var channel = YTChannel(channelId: "")
         for panel in panels {
             let renderer = panel["engagementPanelSectionListRenderer"]
+            // TODO: revisit 
             guard renderer["panelIdentifier"].string == "video-description-ep-identifier" else {
                 continue
             }
