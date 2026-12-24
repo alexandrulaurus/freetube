@@ -362,8 +362,6 @@ struct FullScreenPlayer: View {
                 .frame(width: 130)
                 .disabled(video.channelID.isEmpty)
 
-//                Spacer()
-
                 // Video statistics
                 let statsRow = detailsStatsRow(video: video)
 
@@ -852,7 +850,16 @@ struct FullScreenPlayer: View {
                             .frame(width: 80, height: 45)
                             .clipped()
                             .clipShape(RoundedRectangle(cornerRadius: 4))
-
+                            .overlay {
+                                if video.id == player.currentVideo?.id {
+                                    // Animated audio bars instead of the static speaker glyph. Animates only
+                                    // for the matched row; other rows render nothing because the parent `if`
+                                    // gates mounting.
+                                    NowPlayingIndicator(videoID: video.id)
+                                        .frame(width: 80, height: 45)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                                }
+                            }
                         if !video.durationString.isEmpty {
                             Text(video.durationString)
                                 .font(.system(size: 9, weight: .semibold))
@@ -877,13 +884,6 @@ struct FullScreenPlayer: View {
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-
-                    if video.id == player.currentVideo?.id {
-                        // Animated audio bars instead of the static speaker glyph. Animates only
-                        // for the matched row; other rows render nothing because the parent `if`
-                        // gates mounting.
-                        NowPlayingIndicator(videoID: video.id)
-                    }
                 }
             }
             .buttonStyle(.plain)
