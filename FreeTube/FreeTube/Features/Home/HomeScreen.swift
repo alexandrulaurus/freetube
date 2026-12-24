@@ -132,6 +132,7 @@ struct HomeScreen: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .onAppear {
+                            model.prefetchMetadata(for: video)
                             guard section.id == model.sections.last?.id else { return }
                             guard section.videos.suffix(5).contains(where: { $0.id == video.id }) else { return }
                             guard model.continuationToken != nil, !model.isLoading else { return }

@@ -51,6 +51,15 @@ struct FullScreenPlayer: View {
     struct ChannelPresentation: Identifiable, Hashable {
         let id: String
     }
+    private struct QueueRowVisibilityKey: PreferenceKey {
+        static var defaultValue: [String: CGRect] = [:]
+        static func reduce(
+            value: inout [String: CGRect],
+            nextValue: () -> [String: CGRect]
+        ) {
+            value.merge(nextValue(), uniquingKeysWith: { $1 })
+        }
+    }
 
     enum Panel { case comments, queue }
 
@@ -246,22 +255,39 @@ struct FullScreenPlayer: View {
     /// shows through directly, giving the same backdrop as the transport row above.
     @ViewBuilder
     private func panel(_ video: Video) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                metadata(video)
-                if isDetailsExpanded {
-                    detailsSection(video: video)
+        GeometryReader { geometry in
+            let viewportFrame = geometry.frame(in: .named("queueScroll"))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    metadata(video)
+                    if isDetailsExpanded {
+                        detailsSection(video: video)
+                    }
+                    switch self.panel {
+                    case .comments:
+                        CommentsSection(videoID: video.id)
+                    case .queue:
+                        queuePanel
+                    }
                 }
-                switch self.panel {
-                case .comments:
-                    CommentsSection(videoID: video.id)
-                case .queue:
-                    queuePanel
+                .padding(.vertical)
+            }
+            .coordinateSpace(name: "queueScroll")
+            .scrollContentBackground(.hidden)
+            .onPreferenceChange(QueueRowVisibilityKey.self) { frames in
+                let visibleIDs = frames.compactMap { id, frame in
+                    viewportFrame.intersects(frame) ? id : nil
+                }
+                
+                let visibleVideos = player.queue.items.filter {
+                    visibleIDs.contains($0.id)
+                }
+                
+                for video in visibleVideos {
+                    player.prefetchMetadata(for: video)
                 }
             }
-            .padding(.vertical)
         }
-        .scrollContentBackground(.hidden)
     }
 
     /// NavigationStack rooted at `ChannelScreen`. Mounted only when `pushedChannel != nil`.
@@ -803,13 +829,21 @@ struct FullScreenPlayer: View {
             // doesn't try to consume the outer scroll's gesture space.
             List {
                 ForEach(player.queue.items) { video in
-                    queueRow(video)
+                    QueueRow(video: video)
                         .listRowBackground(Color.clear)
                         // Pin a deterministic row height so the outer `.frame(height:)` below can
                         // calculate the exact List size — otherwise iOS's auto-sized rows end up
                         // slightly taller than our estimate and the last row gets clipped.
                         .frame(height: Self.queueRowHeight)
                         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                        .background {
+                            GeometryReader { geometry in
+                                Color.clear.preference(
+                                    key: QueueRowVisibilityKey.self,
+                                    value: [ video.id: geometry.frame(in: .named("queueScroll")) ]
+                                )
+                            }
+                        }
                 }
                 .onMove { source, destination in
                     let from = source.first ?? 0
@@ -830,67 +864,72 @@ struct FullScreenPlayer: View {
             .frame(height: queueListHeight)
         }
     }
-
-    @ViewBuilder
-    private func queueRow(_ video: Video) -> some View {
-        HStack(spacing: 0) {
-            Button {
-                player.loadFromQueue(video)
-            } label: {
-                HStack(spacing: 12) {
-                    // Thumbnail with duration badge in the bottom-right corner — same affordance
-                    // YouTube uses on its own video tiles. Costs no extra row height.
-                    ZStack(alignment: .bottomTrailing) {
-                        KFImage(video.thumbnailURL)
-                            .thumbnail(size: CGSize(width: 80, height: 45)) {
-                                Color.gray.opacity(0.2)
-                            }
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 80, height: 45)
-                            .clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-                            .overlay {
-                                if video.id == player.currentVideo?.id {
-                                    // Animated audio bars instead of the static speaker glyph. Animates only
-                                    // for the matched row; other rows render nothing because the parent `if`
-                                    // gates mounting.
-                                    NowPlayingIndicator(videoID: video.id)
-                                        .frame(width: 80, height: 45)
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    
+    private struct QueueRow: View {
+        @Environment(PlayerStateManager.self) private var player
+        let video: Video
+        var body: some View {
+            let displayedVideo = player.metadataCache[video.id] ?? video
+            HStack(spacing: 0) {
+                Button {
+                    player.loadFromQueue(displayedVideo)
+                } label: {
+                    HStack(spacing: 12) {
+                        // Thumbnail with duration badge in the bottom-right corner — same affordance
+                        // YouTube uses on its own video tiles. Costs no extra row height.
+                        ZStack(alignment: .bottomTrailing) {
+                            KFImage(displayedVideo.thumbnailURL)
+                                .thumbnail(size: CGSize(width: 80, height: 45)) {
+                                    Color.gray.opacity(0.2)
                                 }
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 80, height: 45)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .overlay {
+                                    if displayedVideo.id == player.currentVideo?.id {
+                                        // Animated audio bars instead of the static speaker glyph. Animates only
+                                        // for the matched row; other rows render nothing because the parent `if`
+                                        // gates mounting.
+                                        NowPlayingIndicator(videoID: displayedVideo.id)
+                                            .frame(width: 80, height: 45)
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                                    }
+                                }
+                            if !displayedVideo.durationString.isEmpty {
+                                Text(displayedVideo.durationString)
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 3))
+                                    .padding(3)
                             }
-                        if !video.durationString.isEmpty {
-                            Text(video.durationString)
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
-                                .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 3))
-                                .padding(3)
                         }
-                    }
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(video.title)
-                            .font(.subheadline)
-                            .lineLimit(2)
-                        // Channel name + playback count joined by a middle dot. Either piece can be
-                        // empty (older listings sometimes omit view count), filter before joining so
-                        // there are no stray separators.
-                        Text(queueRowMetadata(for: video))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(displayedVideo.title)
+                                .font(.subheadline)
+                                .lineLimit(2)
+                            // Channel name + playback count joined by a middle dot. Either piece can be
+                            // empty (older listings sometimes omit view count), filter before joining so
+                            // there are no stray separators.
+                            let queueRowMetadata = [displayedVideo.channelName, displayedVideo.viewCountString]
+                                .filter { !$0.isEmpty }
+                                .joined(separator: " • ")
+                            Text(queueRowMetadata)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }
-            .buttonStyle(.plain)
+                .buttonStyle(.plain)
 
-            // Sibling of the load-button so taps land in the Menu instead of the row's
-            // play handler. Same actions as the row would get in search/history/library.
-            VideoMoreActionsMenu(video: video)
+                VideoMoreActionsMenu(video: displayedVideo)
+            }
         }
     }
 

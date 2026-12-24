@@ -47,6 +47,8 @@ final class PlayerStateManager {
     private(set) var isPlaying: Bool = false
     private(set) var elapsed: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
+    private(set) var metadataCache: [String: Video] = [:]
+    private var metadataFetchesInProgress: Set<String> = []
     var miniPlayerVisible: Bool = false
     var fullScreenPresented: Bool = false
 
@@ -64,6 +66,7 @@ final class PlayerStateManager {
     let watchTimeTracker: WatchTimeTracker
     private let resolver: any PlaybackResolving
     private let preferences: UserPreferences
+    private let metadataStore: VideoMetadataStore
 
     /// Sticky "this queue is endless" intent. Set to `recommendations` whenever the user loads a video
     /// without explicitly skipping recommendations (Home / Search / Mini-player)
@@ -89,12 +92,14 @@ final class PlayerStateManager {
         queue: QueueManager? = nil,
         resolver: (any PlaybackResolving)? = nil,
         preferences: UserPreferences? = nil,
-        watchTimeTracker: WatchTimeTracker? = nil
+        watchTimeTracker: WatchTimeTracker? = nil,
+        metadataStore: VideoMetadataStore? = nil,
     ) {
         self.queue = queue ?? QueueManager()
         self.resolver = resolver ?? PlaybackResolver()
         self.preferences = preferences ?? UserPreferences.shared
         self.watchTimeTracker = watchTimeTracker ?? WatchTimeTracker()
+        self.metadataStore = metadataStore ?? .shared
         // Keep the audio track running when the player view goes off-screen (popup minimize, app
         // backgrounded). Without this, AVPlayer pauses video tracks as soon as their pixel buffer
         // pipeline is no longer visible, which manifests as "audio cuts out the moment you collapse
@@ -211,6 +216,17 @@ final class PlayerStateManager {
         internalLoad(video, loadMore: false)
     }
     
+    func prefetchMetadata(for video: Video) {
+        guard metadataCache[video.id] == nil else { return }
+        guard !metadataFetchesInProgress.contains(video.id) else { return }
+        metadataFetchesInProgress.insert(video.id)
+        Task {
+            defer { metadataFetchesInProgress.remove(video.id) }
+            let enriched = await fillMissingMetadata(video: video)
+            metadataCache[video.id] = enriched
+        }
+    }
+    
     private func resolvePlaybackURL(for video: Video) async -> URL? {
         // Two-tier playback resolution:
         //   1. `ensureDownloaded` — yt-dlp into local file, then YouTubeKit progressive fallback
@@ -306,6 +322,10 @@ final class PlayerStateManager {
         Task {
             guard currentVideo?.id == video.id else { return }
             let videoWithMetadata = await fillMissingMetadata(video: video)
+            // The user might have selected another video while metadata was loading.
+            guard currentVideo?.id == video.id else { return }
+            // cache for queue UI to pick up changes
+            metadataCache[video.id] = videoWithMetadata
             currentVideo = videoWithMetadata
             queue.setCurrent(videoWithMetadata)
             fillQueueIfNeeded(for: video, loadMore: loadMore)
@@ -455,37 +475,56 @@ final class PlayerStateManager {
     private func fillMissingMetadata(video: Video) async -> Video {
         log.info("fillMissingMetadata(\(video.id))")
         guard video.channelThumbnailURL == nil ||
-                video.descriptionSnippet == nil ||
-                preferences.syncWatchHistory else { return video }
-        do {
-            let info = try await VideoService().fetchInfo(id: video.id)
-            if preferences.syncWatchHistory {
-                watchTimeTracker.updateTrackingURLs(trackingURLs: info.playbackTrackingURLs)
-            } else {
-                log.notice("fillMissingMetadata(\(video.id)) Sync watch history to Youtube is disabled. Skpping pings")
-            }
-            let videoWithMetadata = Video(
-                id: video.id,
-                title: info.video.title,
-                channelID: info.video.channelID,
-                channelName: !info.video.channelName.isEmpty ? info.video.channelName : video.channelName,
-                channelThumbnailURL: video.channelThumbnailURL ?? info.video.channelThumbnailURL,
-                thumbnailURL: video.thumbnailURL,
-                duration: video.duration ?? info.video.duration,
-                viewCount: video.viewCount ?? info.video.viewCount,
-                publishedAt: video.publishedAt ?? info.video.publishedAt,
-                publishedRelative: video.publishedRelative ?? info.video.publishedRelative,
-                descriptionSnippet: video.descriptionSnippet ?? info.video.descriptionSnippet,
-                isLive: video.isLive,
-                isShort: video.isShort,
-                isUpcoming: video.isUpcoming,
-                playlistId: video.playlistId
-            )
-            return videoWithMetadata
-        } catch {
-            log.warning("fetchVideoInfos: failed to receive playback tracking URLs error: \(error.localizedDescription)")
+              video.descriptionSnippet == nil ||
+              preferences.syncWatchHistory else {
+            return video
         }
-        return video
+        do {
+            let info = try await metadataStore.info(for: video.id)
+            if preferences.syncWatchHistory {
+                if let trackingURLs = info.playbackTrackingURLs {
+                    watchTimeTracker.updateTrackingURLs(trackingURLs: trackingURLs)
+                }
+            } else {
+                log.debug("Watch history sync disabled; skipping tracking URLs")
+            }
+            return mergeMetadata(from: info, into: video)
+        } catch {
+            log.warning(
+                "fillMissingMetadata failed for \(video.id, privacy: .public): \(error.localizedDescription, privacy: .public)"
+            )
+            return video
+        }
+    }
+    
+    private func mergeMetadata(
+        from info: VideoInfo,
+        into video: Video
+    ) -> Video {
+        let metadata = info.video
+
+        return Video(
+            id: video.id,
+            title: video.title,
+            channelID: metadata.channelID,
+            channelName: metadata.channelName.isEmpty
+                ? video.channelName
+                : metadata.channelName,
+            channelThumbnailURL: video.channelThumbnailURL
+                ?? metadata.channelThumbnailURL,
+            thumbnailURL: video.thumbnailURL,
+            duration: video.duration ?? metadata.duration,
+            viewCount: video.viewCount ?? metadata.viewCount,
+            publishedAt: video.publishedAt ?? metadata.publishedAt,
+            publishedRelative: video.publishedRelative
+                ?? metadata.publishedRelative,
+            descriptionSnippet: video.descriptionSnippet
+                ?? metadata.descriptionSnippet,
+            isLive: video.isLive,
+            isShort: video.isShort,
+            isUpcoming: video.isUpcoming,
+            playlistId: video.playlistId
+        )
     }
 
     private func resolveAndPlay(video: Video, autoplay: Bool, loadMore: Bool = false) async {
@@ -629,6 +668,14 @@ final class PlayerStateManager {
             .sorted { ($0.height ?? 0) > ($1.height ?? 0) }
             .first?
             .url
+    }
+    
+    private func cacheMissingMetadata(for videos: [Video]) async {
+        for video in videos {
+            guard metadataCache[video.id] == nil else { continue }
+            let enriched = await fillMissingMetadata(video: video)
+            metadataCache[video.id] = enriched
+        }
     }
 
     /// Fetches `MoreVideoInfosResponse` for the current video and appends the recommended videos to

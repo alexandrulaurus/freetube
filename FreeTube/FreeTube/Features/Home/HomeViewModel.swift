@@ -11,11 +11,16 @@ final class HomeViewModel {
     private(set) var continuationToken: String?
     var errorState: ErrorState?
 
+    private let metadataPrefetcher: VideoMetadataPrefetcher
     private let service: any HomeServicing
     private let log = AppLog(subsystem: "com.leshko.freetube", category: "HomeViewModel")
 
-    init(service: any HomeServicing = HomeService()) {
+    init(
+        service: any HomeServicing = HomeService(),
+        metadataPrefetcher: VideoMetadataPrefetcher = .shared
+    ) {
         self.service = service
+        self.metadataPrefetcher = metadataPrefetcher
     }
 
     func load() async {
@@ -50,4 +55,9 @@ final class HomeViewModel {
         sections = []
         await load()
     }
+    
+    func prefetchMetadata(for video: Video) {
+        Task { await metadataPrefetcher.enqueue(videoID: video.id) }
+    }
+
 }
