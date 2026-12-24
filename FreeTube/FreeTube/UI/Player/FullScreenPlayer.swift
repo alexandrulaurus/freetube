@@ -249,7 +249,9 @@ struct FullScreenPlayer: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 metadata(video)
-                detailsSection(video: video)
+                if isDetailsExpanded {
+                    detailsSection(video: video)
+                }
                 switch self.panel {
                 case .comments:
                     CommentsSection(videoID: video.id)
@@ -332,35 +334,68 @@ struct FullScreenPlayer: View {
             // popup's internal NavigationStack — banner, subscribe button, latest videos,
             // shorts, playlists. Pushing (rather than presenting) keeps the video surface and
             // transport controls visible at the top; only the panel area below is replaced.
-            if !video.channelID.isEmpty {
+            HStack(spacing: 12) {
+                // Channel information — opens ChannelScreen
                 Button {
-                    pushedChannel = ChannelPresentation(id: video.channelID)
+                    if !video.channelID.isEmpty {
+                        pushedChannel = ChannelPresentation(id: video.channelID)
+                    }
                 } label: {
-                    channelRow(video)
+                    HStack(spacing: 12) {
+                        KFImage(video.channelThumbnailURL)
+                            .thumbnail(size: CGSize(width: 32, height: 32)) {
+                                Circle().fill(.gray.opacity(0.2))
+                            }
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 32, height: 32)
+                            .clipShape(Circle())
+
+                        Text(video.channelName)
+                            .font(.subheadline)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 .buttonStyle(.plain)
-            } else {
-                channelRow(video)
+                .frame(width: 130)
+                .disabled(video.channelID.isEmpty)
+
+//                Spacer()
+
+                // Video statistics
+                let statsRow = detailsStatsRow(video: video)
+
+                if !statsRow.isEmpty {
+                    Text(statsRow)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .layoutPriority(-1)
+                }
+
+                // Expand / collapse button
+                Button {
+                    withAnimation(.snappy) {
+                        isDetailsExpanded.toggle()
+                    }
+
+                    if isDetailsExpanded {
+                        loadDetailsIfNeeded(for: video)
+                    }
+                } label: {
+                    Image(systemName: isDetailsExpanded ? "chevron.up" : "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal)
-    }
-
-    @ViewBuilder
-    private func channelRow(_ video: Video) -> some View {
-        HStack(spacing: 12) {
-            KFImage(video.channelThumbnailURL)
-                .thumbnail(size: CGSize(width: 32, height: 32)) {
-                    Circle().fill(.gray.opacity(0.2))
-                }
-                .resizable()
-                .scaledToFill()
-                .frame(width: 32, height: 32)
-                .clipShape(Circle())
-
-            Text(video.channelName).font(.subheadline)
-            Spacer()
-        }
     }
 
     // MARK: - Description / details (between channel row and comments)
@@ -371,81 +406,26 @@ struct FullScreenPlayer: View {
     @ViewBuilder
     private func detailsSection(video: Video) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if isDetailsExpanded {
-                expandedDetailsBody(video: video)
-            } else {
-                collapsedDetailsBody(video: video)
+            // Full description text (from the loaded details, falling back to the search-result snippet).
+            if let text = details?.descriptionText ?? video.descriptionSnippet, !text.isEmpty {
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(.primary)
+            } else if isLoadingDetails {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Loading details…").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            // Like count if we got it from the details payload.
+            if let likes = details?.likeCount, likes > 0 {
+                Text("\(formatCount(likes)) likes")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal)
-    }
-
-    @ViewBuilder
-    private func collapsedDetailsBody(video: Video) -> some View {
-        if let snippet = inlineDescriptionSnippet(video: video) {
-            Text(snippet)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-        }
-        Button {
-            isDetailsExpanded = true
-            loadDetailsIfNeeded(for: video)
-        } label: {
-            HStack(spacing: 6) {
-                Text("More")
-                Image(systemName: "chevron.down")
-            }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial, in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private func expandedDetailsBody(video: Video) -> some View {
-        // Full description text (from the loaded details, falling back to the search-result snippet).
-        if let text = details?.descriptionText ?? video.descriptionSnippet, !text.isEmpty {
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-        } else if isLoadingDetails {
-            HStack {
-                ProgressView().controlSize(.small)
-                Text("Loading details…").font(.caption).foregroundStyle(.secondary)
-            }
-        }
-
-        // Quick stats line: views • published date • duration.
-        let statsRow = detailsStatsRow(video: video)
-        if !statsRow.isEmpty {
-            Text(statsRow)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-
-        // Like count if we got it from the details payload.
-        if let likes = details?.likeCount, likes > 0 {
-            Text("\(formatCount(likes)) likes")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-
-        Button {
-            isDetailsExpanded = false
-        } label: {
-            HStack(spacing: 6) {
-                Text("Show less")
-                Image(systemName: "chevron.up")
-            }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial, in: Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     /// Picks the description text to render in the 2-line collapsed preview. Prefer the loaded
@@ -462,7 +442,9 @@ struct FullScreenPlayer: View {
         if let views = video.viewCount, views > 0 {
             parts.append("\(formatCount(views)) views")
         }
-        if let published = video.publishedAt {
+        if let publishedAtRelative = video.publishedRelative {
+            parts.append(publishedAtRelative)
+        } else if let published = video.publishedAt {
             let relative = RelativeDateTimeFormatter()
             relative.unitsStyle = .short
             parts.append(relative.localizedString(for: published, relativeTo: .now))
