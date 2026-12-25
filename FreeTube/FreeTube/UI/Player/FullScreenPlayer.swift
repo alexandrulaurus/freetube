@@ -845,7 +845,9 @@ struct FullScreenPlayer: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .environment(\.editMode, .constant(.active))
+            // TODO: revisit
+            // add an action to trigger edit mode
+            // .environment(\.editMode, .constant(.active))
             .scrollDisabled(true)
             // Row height (`queueRowHeight`) + insets (`4+4`) + a tail margin so the last row's
             // bottom edge isn't flush with the next sibling view in the outer scroll.
