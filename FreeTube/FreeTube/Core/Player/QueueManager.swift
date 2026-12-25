@@ -67,7 +67,7 @@ final class QueueManager {
     /// they navigate via `playNext()` / `playPrevious()` (which both call `load` with a video that's
     /// already in `items` at the freshly-advanced position).
     func setCurrent(_ video: Video) {
-        if let idx = items.firstIndex(of: video) {
+        if let idx = items.firstIndex(where: { $0.id == video.id }) {
             currentIndex = idx
         } else {
             items.append(video)

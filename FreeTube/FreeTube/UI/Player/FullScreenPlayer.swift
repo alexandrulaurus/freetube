@@ -249,7 +249,9 @@ struct FullScreenPlayer: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 metadata(video)
-                detailsSection(video: video)
+                if isDetailsExpanded {
+                    detailsSection(video: video)
+                }
                 switch self.panel {
                 case .comments:
                     CommentsSection(videoID: video.id)
@@ -332,15 +334,63 @@ struct FullScreenPlayer: View {
             // popup's internal NavigationStack — banner, subscribe button, latest videos,
             // shorts, playlists. Pushing (rather than presenting) keeps the video surface and
             // transport controls visible at the top; only the panel area below is replaced.
-            if !video.channelID.isEmpty {
+            HStack(spacing: 12) {
+                // Channel information — opens ChannelScreen
                 Button {
-                    pushedChannel = ChannelPresentation(id: video.channelID)
+                    if !video.channelID.isEmpty {
+                        pushedChannel = ChannelPresentation(id: video.channelID)
+                    }
                 } label: {
-                    channelRow(video)
+                    HStack(spacing: 12) {
+                        KFImage(video.channelThumbnailURL)
+                            .thumbnail(size: CGSize(width: 32, height: 32)) {
+                                Circle().fill(.gray.opacity(0.2))
+                            }
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 32, height: 32)
+                            .clipShape(Circle())
+
+                        Text(video.channelName)
+                            .font(.subheadline)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 .buttonStyle(.plain)
-            } else {
-                channelRow(video)
+                .frame(width: 130)
+                .disabled(video.channelID.isEmpty)
+
+                // Video statistics
+                let statsRow = detailsStatsRow(video: video)
+
+                if !statsRow.isEmpty {
+                    Text(statsRow)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .layoutPriority(-1)
+                }
+
+                // Expand / collapse button
+                Button {
+                    withAnimation(.snappy) {
+                        isDetailsExpanded.toggle()
+                    }
+
+                    if isDetailsExpanded {
+                        loadDetailsIfNeeded(for: video)
+                    }
+                } label: {
+                    Image(systemName: isDetailsExpanded ? "chevron.up" : "chevron.down")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal)
@@ -371,37 +421,9 @@ struct FullScreenPlayer: View {
     @ViewBuilder
     private func detailsSection(video: Video) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if isDetailsExpanded {
-                expandedDetailsBody(video: video)
-            } else {
-                collapsedDetailsBody(video: video)
-            }
+            expandedDetailsBody(video: video)
         }
         .padding(.horizontal)
-    }
-
-    @ViewBuilder
-    private func collapsedDetailsBody(video: Video) -> some View {
-        if let snippet = inlineDescriptionSnippet(video: video) {
-            Text(snippet)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-        }
-        Button {
-            isDetailsExpanded = true
-            loadDetailsIfNeeded(for: video)
-        } label: {
-            HStack(spacing: 6) {
-                Text("More")
-                Image(systemName: "chevron.down")
-            }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial, in: Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -418,34 +440,12 @@ struct FullScreenPlayer: View {
             }
         }
 
-        // Quick stats line: views • published date • duration.
-        let statsRow = detailsStatsRow(video: video)
-        if !statsRow.isEmpty {
-            Text(statsRow)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-
         // Like count if we got it from the details payload.
         if let likes = details?.likeCount, likes > 0 {
             Text("\(formatCount(likes)) likes")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-
-        Button {
-            isDetailsExpanded = false
-        } label: {
-            HStack(spacing: 6) {
-                Text("Show less")
-                Image(systemName: "chevron.up")
-            }
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial, in: Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     /// Picks the description text to render in the 2-line collapsed preview. Prefer the loaded
@@ -466,6 +466,8 @@ struct FullScreenPlayer: View {
             let relative = RelativeDateTimeFormatter()
             relative.unitsStyle = .short
             parts.append(relative.localizedString(for: published, relativeTo: .now))
+        } else if let publishedAtRelative = video.publishedRelative {
+            parts.append(publishedAtRelative)
         }
         if !video.durationString.isEmpty {
             parts.append(video.durationString)
@@ -496,7 +498,7 @@ struct FullScreenPlayer: View {
         Task { [videoID = video.id] in
             defer { Task { @MainActor in isLoadingDetails = false } }
             do {
-                let info = try await VideoService().fetchInfo(id: videoID)
+                let info = try await VideoMetadataStore.shared.info(for: video.id)
                 await MainActor.run {
                     // Drop the result if the user switched videos before this returned.
                     guard player.currentVideo?.id == videoID else { return }
@@ -823,7 +825,7 @@ struct FullScreenPlayer: View {
             // doesn't try to consume the outer scroll's gesture space.
             List {
                 ForEach(player.queue.items) { video in
-                    queueRow(video)
+                    QueueRow(video: video)
                         .listRowBackground(Color.clear)
                         // Pin a deterministic row height so the outer `.frame(height:)` below can
                         // calculate the exact List size — otherwise iOS's auto-sized rows end up
@@ -851,64 +853,77 @@ struct FullScreenPlayer: View {
         }
     }
 
-    @ViewBuilder
-    private func queueRow(_ video: Video) -> some View {
-        HStack(spacing: 0) {
-            Button {
-                player.loadFromQueue(video)
-            } label: {
-                HStack(spacing: 12) {
-                    // Thumbnail with duration badge in the bottom-right corner — same affordance
-                    // YouTube uses on its own video tiles. Costs no extra row height.
-                    ZStack(alignment: .bottomTrailing) {
-                        KFImage(video.thumbnailURL)
-                            .thumbnail(size: CGSize(width: 80, height: 45)) {
-                                Color.gray.opacity(0.2)
+    private struct QueueRow: View {
+        @Environment(PlayerStateManager.self) private var player
+        let video: Video
+        var body: some View {
+            let displayedVideo = player.metadataCache[video.id] ?? video
+            HStack(spacing: 0) {
+                Button {
+                    player.loadFromQueue(displayedVideo)
+                } label: {
+                    HStack(spacing: 12) {
+                        // Thumbnail with duration badge in the bottom-right corner — same affordance
+                        // YouTube uses on its own video tiles. Costs no extra row height.
+                        ZStack(alignment: .bottomTrailing) {
+                            KFImage(displayedVideo.thumbnailURL)
+                                .thumbnail(size: CGSize(width: 80, height: 45)) {
+                                    Color.gray.opacity(0.2)
+                                }
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 80, height: 45)
+                                .clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .overlay {
+                                    if displayedVideo.id == player.currentVideo?.id {
+                                        // Animated audio bars instead of the static speaker glyph. Animates only
+                                        // for the matched row; other rows render nothing because the parent `if`
+                                        // gates mounting.
+                                        NowPlayingIndicator(videoID: displayedVideo.id)
+                                            .frame(width: 80, height: 45)
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                                    }
+                                }
+                            if !displayedVideo.durationString.isEmpty {
+                                Text(displayedVideo.durationString)
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 3))
+                                    .padding(3)
                             }
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 80, height: 45)
-                            .clipped()
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
-
-                        if !video.durationString.isEmpty {
-                            Text(video.durationString)
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 1)
-                                .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 3))
-                                .padding(3)
                         }
-                    }
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(video.title)
-                            .font(.subheadline)
-                            .lineLimit(2)
-                        // Channel name + playback count joined by a middle dot. Either piece can be
-                        // empty (older listings sometimes omit view count), filter before joining so
-                        // there are no stray separators.
-                        Text(queueRowMetadata(for: video))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    if video.id == player.currentVideo?.id {
-                        // Animated audio bars instead of the static speaker glyph. Animates only
-                        // for the matched row; other rows render nothing because the parent `if`
-                        // gates mounting.
-                        NowPlayingIndicator(videoID: video.id)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(displayedVideo.title)
+                                .font(.subheadline)
+                                .lineLimit(2)
+                            // Channel name + playback count joined by a middle dot. Either piece can be
+                            // empty (older listings sometimes omit view count), filter before joining so
+                            // there are no stray separators.
+                            // generated playlists do not have these informations at the time of view build
+                            // and lazy loading requires too many requests + cause inconsistencies with the rows
+                            // that have not loaded yet
+                            // at least this way it's consistent with youtube ui
+                            if player.playbackContext != .generatedPlaylist {
+                                let queueRowMetadata = [displayedVideo.channelName, displayedVideo.viewCountString]
+                                    .filter { !$0.isEmpty }
+                                    .joined(separator: " • ")
+                                Text(queueRowMetadata)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-            }
-            .buttonStyle(.plain)
+                .buttonStyle(.plain)
 
-            // Sibling of the load-button so taps land in the Menu instead of the row's
-            // play handler. Same actions as the row would get in search/history/library.
-            VideoMoreActionsMenu(video: video)
+                VideoMoreActionsMenu(video: displayedVideo)
+            }
         }
     }
 

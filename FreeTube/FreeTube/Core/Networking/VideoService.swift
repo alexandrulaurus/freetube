@@ -218,9 +218,10 @@ final class VideoService: VideoServicing {
             channelName: response.channel?.name ?? "",
             channelThumbnailURL: Mappers.bestThumbnailURL(response.channel?.thumbnails ?? []),
             thumbnailURL: Mappers.bestThumbnailURL(response.thumbnails),
-            duration: nil,
+            duration: response.lengthSeconds.flatMap { TimeInterval($0) },
             viewCount: response.viewCount.flatMap { Int($0) },
             publishedAt: nil,
+            publishedRelative: response.publishedAtRelative,
             descriptionSnippet: response.videoDescription,
             isLive: response.isLive ?? false,
             isShort: false

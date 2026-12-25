@@ -132,6 +132,12 @@ struct HomeScreen: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .onAppear {
+                            // youtube mixes or radios (generated playlists) have missing metadata (channel, video metadata ie. views)
+                            // so for those issue prefetch requests to store those missing details so that tapping on a
+                            // video card of type mix will have those details ready (or at least fetching) to be presented
+                            if video.playlistId != nil  {
+                                model.prefetchMetadata(for: video)
+                            }
                             guard section.id == model.sections.last?.id else { return }
                             guard section.videos.suffix(5).contains(where: { $0.id == video.id }) else { return }
                             guard model.continuationToken != nil, !model.isLoading else { return }
