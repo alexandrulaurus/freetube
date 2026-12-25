@@ -227,6 +227,8 @@ public struct TVMixVideoInfosResponse: YouTubeResponse {
                     
         if let title = json["metadata", "tileMetadataRenderer", "title", "simpleText"].string {
             video.title = title
+        } else if let title = json["metadata", "tileMetadataRenderer", "title", "runs", 0, "text"].string {
+            video.title = title
         }
         
         /// No `channelId` provided in this response but it's not needed, add blank to not refactor `YTLittleChannelInfos`

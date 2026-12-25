@@ -1,5 +1,5 @@
 {
-  "originHash" : "23807e67474e760187ad310242599ad40f4bc2db6a5772dfd82a909004258357",
+  "originHash" : "b4b66e2fcb316ac5c99e938d7829e442f45c18aabf3f628f6db8868860bf446a",
   "pins" : [
     {
       "identity" : "ffmpeg-ios-lame",
@@ -107,6 +107,15 @@
       "state" : {
         "revision" : "e5eb38cadf2f3f6d0d90f1dd171a32de370e6122",
         "version" : "0.1.0"
+      }
+    },
+    {
+      "identity" : "youtubekit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/alexandrulaurus/YouTubeKit",
+      "state" : {
+        "branch" : "main",
+        "revision" : "bb0a10f9c57121c4bff2c4560731c6e0a9b42bdc"
       }
     }
   ],
