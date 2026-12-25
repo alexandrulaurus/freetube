@@ -26,14 +26,12 @@ final class SubscriptionFeedService: SubscriptionFeedLoading {
     }
 
     func fetchFeed() async throws -> SubscriptionFeed {
-        log.debug("Fetching subscription feed")
+        log.debug("fetchFeed")
         do {
             let response = try await TVAccountSubscriptionsFeedResponse.sendThrowingRequest(
                 youtubeModel: client.tvHtmlModel,
                 data: [:]
             )
-            log.info("subscriptions fetchFeed videos=\(response.results.map(\.videoId))")
-            
             let videos = response.results
                 .filter {
                     let isShort = preferences.hideShorts && ($0.isShort ?? false)
@@ -41,12 +39,11 @@ final class SubscriptionFeedService: SubscriptionFeedLoading {
                     return !isShort && !isMostRelevant
                 }
                 .map(Mappers.video(from:))
-            
             if !videos.isEmpty {
                 let section = SubscriptionFeedSection(id: "subscriptions", title: nil, videos: videos)
                 return SubscriptionFeed(sections: [section], continuationToken: response.continuationToken)
             } else {
-                log.error("Empty video list")
+                log.error("fetchFeed Empty video list")
                 return SubscriptionFeed(sections: [], continuationToken: nil)
             }
         } catch {
@@ -56,20 +53,16 @@ final class SubscriptionFeedService: SubscriptionFeedLoading {
     }
 
     func fetchMore(continuation: String) async throws -> SubscriptionFeed {
-        log.debug("Fetching subscription feed continuation")
+        log.debug("fetchMore Fetching subscription feed continuation")
         do {
             let videosResponse = try await TVAccountSubscriptionsFeedResponse.Continuation.sendThrowingRequest(
                 youtubeModel: client.tvHtmlModel,
                 data: [.continuation: continuation]
             )
-            
-            log.info("subscriptions fetchMore videos=\(videosResponse.results.map(\.id))")
             let channelsResponse = try await TVChannelSubscriptionResponse.sendThrowingRequest(
                 youtubeModel: client.tvHtmlModel,
                 data: [:]
             )
-            log.info("subscriptions fetchChannelSubscription channels=\(channelsResponse.results.keys)")
-            
             let videos = videosResponse.results
                 .filter {
                     let isShort = preferences.hideShorts && ($0.isShort ?? false)
@@ -84,7 +77,6 @@ final class SubscriptionFeedService: SubscriptionFeedLoading {
                     }
                     return Mappers.video(from: video)
                 }
-            
             let section = SubscriptionFeedSection(id: "subscription-feed-cont-\(UUID().uuidString)", title: nil, videos: videos)
             return SubscriptionFeed(sections: [section], continuationToken: videosResponse.continuationToken)
         } catch {

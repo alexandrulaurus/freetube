@@ -25,8 +25,8 @@ final class HomeService: HomeServicing {
     func fetchHome() async throws -> HomeFeed {
         log.info("Fetching home feed")
         do {
-            let response = try await TVHomeScreenResponse.sendThrowingRequest(
-                youtubeModel: client.tvHtmlModel,
+            let response = try await HomeScreenResponse.sendThrowingRequest(
+                youtubeModel: client.model,
                 data: [:]
             )
             let newVideos = response.results
@@ -93,8 +93,8 @@ final class HomeService: HomeServicing {
     func fetchMore(continuation: String) async throws -> HomeFeed {
         log.info("Fetching home continuation")
         do {
-            let response = try await TVHomeScreenResponse.Continuation.sendThrowingRequest(
-                youtubeModel: client.tvHtmlModel,
+            let response = try await HomeScreenResponse.Continuation.sendThrowingRequest(
+                youtubeModel: client.model,
                 data: [.continuation: continuation]
             )
             let newVideos = response.results

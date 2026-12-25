@@ -13,6 +13,37 @@ enum Mappers {
     }
 
     // MARK: - Videos
+    
+    
+    static func mergeCachedMetadata(
+        from info: VideoInfo,
+        into video: Video
+    ) -> Video {
+        let metadata = info.video
+
+        return Video(
+            id: video.id,
+            title: metadata.title,
+            channelID: metadata.channelID,
+            channelName: metadata.channelName.isEmpty
+                ? video.channelName
+                : metadata.channelName,
+            channelThumbnailURL: video.channelThumbnailURL
+                ?? metadata.channelThumbnailURL,
+            thumbnailURL: video.thumbnailURL,
+            duration: video.duration ?? metadata.duration,
+            viewCount: video.viewCount ?? metadata.viewCount,
+            publishedAt: video.publishedAt ?? metadata.publishedAt,
+            publishedRelative: video.publishedRelative
+                ?? metadata.publishedRelative,
+            descriptionSnippet: video.descriptionSnippet
+                ?? metadata.descriptionSnippet,
+            isLive: video.isLive,
+            isShort: video.isShort,
+            isUpcoming: video.isUpcoming,
+            playlistId: video.playlistId
+        )
+    }
 
     static func video(from yt: YTVideo) -> Video {
         let duration = yt.timeLengthSeconds.map { TimeInterval($0) }

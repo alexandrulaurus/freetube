@@ -37,8 +37,8 @@ final class PlayerStateManager {
     // MARK: - Published state
 
     private(set) var currentVideo: Video?
-    /// Only used by playbackContext == .radioMix, not used for other playback contexts, consider alternative
-    private(set) var currentVideoInfo: VideoInfo?
+    /// Only used by playbackContext == .generatedPlaylist, not used for other playback contexts, consider alternative
+    private(set) var continuation: String?
     /// Cached artwork for the current video. Used both to populate `MPNowPlayingInfoCenter`
     /// (lock-screen + Control Center) and (in the future) any in-app UI that wants a UIImage rather
     /// than the SwiftUI `Image`. Refreshed when the current video changes.
@@ -47,6 +47,7 @@ final class PlayerStateManager {
     private(set) var isPlaying: Bool = false
     private(set) var elapsed: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
+    var metadataCache: [String: Video] = [:]
     var miniPlayerVisible: Bool = false
     var fullScreenPresented: Bool = false
 
@@ -64,6 +65,7 @@ final class PlayerStateManager {
     let watchTimeTracker: WatchTimeTracker
     private let resolver: any PlaybackResolving
     private let preferences: UserPreferences
+    private let metadataStore: VideoMetadataStore
 
     /// Sticky "this queue is endless" intent. Set to `recommendations` whenever the user loads a video
     /// without explicitly skipping recommendations (Home / Search / Mini-player)
@@ -74,7 +76,7 @@ final class PlayerStateManager {
     ///    That gives the requested "endless queue" feel:
     ///      whenever you reach the latest item, recommendations refill behind it.
     ///   3. Radio mixes will fill the queue based on the continuation token from the radio mix playlist id
-    private var playbackContext: LocalPlaybackContext = .recommendations
+    var playbackContext: LocalPlaybackContext = .recommendations
 
     private var timeObserver: Any?
     private var timeControlStatusObservation: NSKeyValueObservation?
@@ -85,16 +87,20 @@ final class PlayerStateManager {
     private var playerErrorObservation: NSKeyValueObservation?
     private var defaultRateObservation: NSKeyValueObservation?
     
+    private var currentLoadID = UUID()
+    
     init(
         queue: QueueManager? = nil,
         resolver: (any PlaybackResolving)? = nil,
         preferences: UserPreferences? = nil,
-        watchTimeTracker: WatchTimeTracker? = nil
+        watchTimeTracker: WatchTimeTracker? = nil,
+        metadataStore: VideoMetadataStore? = nil,
     ) {
         self.queue = queue ?? QueueManager()
         self.resolver = resolver ?? PlaybackResolver()
         self.preferences = preferences ?? UserPreferences.shared
         self.watchTimeTracker = watchTimeTracker ?? WatchTimeTracker()
+        self.metadataStore = metadataStore ?? .shared
         // Keep the audio track running when the player view goes off-screen (popup minimize, app
         // backgrounded). Without this, AVPlayer pauses video tracks as soon as their pixel buffer
         // pipeline is no longer visible, which manifests as "audio cuts out the moment you collapse
@@ -188,21 +194,20 @@ final class PlayerStateManager {
         
         self.playbackContext = contextOverride
         self.queue.repeatMode = .off
-        self.currentVideoInfo = nil
+        self.continuation = nil
         
         switch playbackContext {
         case .recommendations:
-            // replace current queue if it was already populated by other context
-            self.queue.replace(with: [video])
-            internalLoad(video)
+            // empty queue
+            self.queue.replace(with: [])
+            internalLoad(video, loadMore: true)
         case .generatedPlaylist:
-            // replace current queue if it was already populated by other context
-            self.queue.replace(with: [video])
-            internalLoad(video, loadMore: false)
-            Task { await fillQueueWithMixVideos(for: video) }
+            // empty queue
+            self.queue.replace(with: [])
+            internalLoad(video, loadMore: true)
         case .userPlaylist:
+            // do not empty queue since user playlists get fully preloaded
             internalLoad(video, loadMore: false)
-            // TODO: currently NO-OP, user playlist videos are preloaded, maybe preload here instead?
         }
     }
     
@@ -210,6 +215,49 @@ final class PlayerStateManager {
     func loadFromQueue(_ video: Video, autoplay: Bool = true) {
         log.info("loadFromQueue(\(video.id, privacy: .public)) autoplay=\(autoplay, privacy: .public) context=\(String(describing: self.playbackContext), privacy: .public)")
         internalLoad(video, loadMore: false)
+    }
+    
+    private func resolvePlaybackURL(for video: Video, loadId: UUID) async -> URL? {
+        guard currentLoadID == loadId else { return nil }
+        // Two-tier playback resolution:
+        //   1. `ensureDownloaded` — yt-dlp into local file, then YouTubeKit progressive fallback
+        //      inside it. Returns a `file://` URL on success.
+        //   2. **HLS streaming** — last resort when every download path is blocked (PoT 403s,
+        //      cipher-decode broken, etc.). `AVPlayerItem(url:)` accepts an HLS master-playlist
+        //      URL identically to a file URL — AVFoundation handles segment fetching itself, so
+        //      we get playback without needing to predownload or decode signature ciphers. The
+        //      trade-off is no local file ⇒ the video isn't watchable offline, doesn't appear in
+        //      Downloads, and doesn't burn cache storage. But it plays.
+        do {
+            loadState = .downloading(progress: 0, phase: nil)
+            // `.userInitiated` priority — the user just tapped Play and is actively waiting.
+            // If a long background queue (playlist Download All) is in flight, this jumps the
+            // line so playback starts as soon as the currently-running yt-dlp finishes, instead
+            // of after every queued download.
+            let playbackURL = try await DownloadManager.shared.ensureDownloaded(
+                video: video,
+                quality: preferences.preferredQuality,
+                priority: .userInitiated
+            )
+            log.info("resolveAndPlay: local file \(playbackURL.path, privacy: .public)")
+            return playbackURL
+        } catch YouTubeServiceError.cellularDownloadsDisabled {
+            log.error("resolveAndPlay: download path FAILED for \(video.id, privacy: .public): Cellular downloads disabled, skipping download)")
+            loadState = .failed("Cellular downloads disabled")
+            stopProgressObservation(for: loadId)
+            return nil
+        } catch {
+            log.error("resolveAndPlay: download path FAILED for \(video.id, privacy: .public): reason=\(String(describing: error), privacy: .public) — trying remote stream")
+            if let streamURL = await resolveStreamingURL(videoID: video.id, quality: preferences.preferredQuality) {
+                log.info("resolveAndPlay: streaming \(streamURL.absoluteString, privacy: .public)")
+                return streamURL
+            } else {
+                log.error("resolveAndPlay: streaming fallback also unavailable for \(video.id, privacy: .public)")
+                loadState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                stopProgressObservation(for: loadId)
+                return nil
+            }
+        }
     }
     
     private func syncWatchHistory(_ video: Video) {
@@ -229,6 +277,8 @@ final class PlayerStateManager {
     
     private func internalLoad(_ video: Video, autoplay: Bool = true, loadMore: Bool = true) {
         log.info("internalLoad(\(video.id, privacy: .public)) queueSize=\(self.queue.items.count) autoplay=\(autoplay, privacy: .public) enqueue=\(loadMore)")
+        let loadId = UUID()
+        currentLoadID = loadId
         // Pause and tear down anything currently playing. Otherwise we'd keep streaming audio from
         // the previous video while the new one's file is downloading — which is what the user kept
         // hearing when they tapped "next" mid-download.
@@ -241,10 +291,17 @@ final class PlayerStateManager {
             player.removeAllItems()
         }
         syncWatchHistory(video)
-        currentVideo = video
+        // TODO: revisit, commented out to reduce UI flicker
+        // youtube does not include channel thumbnail and other vidoe metadata in the response
+        // with the list of vides upcoming in a mix so this needs to be fetched async; if we set here
+        // the currentVideo, the UI will present an empty circle for channel, wrong title sometimes
+        // missing views and other metadata; commenting it out and plan to revisit/re-design the
+        // video metadata UI
+        // currentVideo = video
+        // TODO: revisit, commented out so fresh taps will always start a new play + recommendation queue
         // Keep the queue coherent. Fresh taps from search/home append the video; subsequent calls
         // from `playNext()` / `playPrevious()` find it already there and just update `currentIndex`.
-        queue.setCurrent(video)
+        //queue.setCurrent(video)
         miniPlayerVisible = true
         loadState = .resolving
         // Wipe transport state from the previous video so a stray time-observer tick during the
@@ -256,9 +313,20 @@ final class PlayerStateManager {
         // TODO: revist
         // TODO: local history is unused but it could be used in the future for local watch time tracking and resume playing
         // recordWatchHistory(video: video)
-        refreshArtwork(for: video)
-        Task { await resolveAndPlay(video: video, autoplay: autoplay, loadMore: loadMore) }
-        Task { await fetchVideoInfos(video: video) }
+        Task {
+            guard currentLoadID == loadId else { return }
+            await resolveAndPlay(video: video, autoplay: autoplay, loadMore: loadMore, loadId: loadId)
+        }
+        Task {
+            let enrichedVideo = await addMissingMetadata(video: video)
+            // The user might have selected another video while metadata was loading.
+            guard currentLoadID == loadId else { return }
+            metadataCache[video.id] = enrichedVideo
+            currentVideo = enrichedVideo
+            queue.setCurrent(enrichedVideo)
+            refreshArtwork(for: video)
+            fillQueueIfNeeded(for: video, loadMore: loadMore)
+        }
     }
 
     private var progressObservationTask: Task<Void, Never>?
@@ -282,7 +350,8 @@ final class PlayerStateManager {
         }
     }
 
-    private func stopProgressObservation() {
+    private func stopProgressObservation(for loadId: UUID) {
+        guard currentLoadID == loadId else { return }
         progressObservationTask?.cancel()
         progressObservationTask = nil
     }
@@ -401,70 +470,49 @@ final class PlayerStateManager {
         }
     }
     
-    private func fetchVideoInfos(video: Video) async {
-        // playback tracking requires fetching video infos
-        guard self.preferences.syncWatchHistory else {
-            log.info("Sync watch history to Youtube is disabled")
-            return
+    private func addMissingMetadata(video: Video) async -> Video {
+        log.info("addMissingMetadata(\(video.id))")
+        guard video.channelThumbnailURL == nil ||
+              video.descriptionSnippet == nil ||
+              preferences.syncWatchHistory else {
+            return video
         }
         do {
-            currentVideoInfo = try await VideoService().fetchInfo(id: video.id)
-            watchTimeTracker.updateTrackingURLs(trackingURLs: currentVideoInfo?.playbackTrackingURLs)
+            let info = try await metadataStore.info(for: video.id)
+            if preferences.syncWatchHistory {
+                if let trackingURLs = info.playbackTrackingURLs {
+                    watchTimeTracker.updateTrackingURLs(trackingURLs: trackingURLs)
+                }
+            } else {
+                log.debug("Watch history sync disabled; skipping tracking URLs")
+            }
+            return Mappers.mergeCachedMetadata(from: info, into: video)
         } catch {
-            log.warning("fetchVideoInfos: failed to receive playback tracking URLs")
+            log.warning(
+                "addMissingMetadata failed for \(video.id, privacy: .public): \(error.localizedDescription, privacy: .public)"
+            )
+            return video
         }
     }
 
-    private func resolveAndPlay(video: Video, autoplay: Bool, loadMore: Bool = false) async {
+    private func resolveAndPlay(video: Video, autoplay: Bool, loadMore: Bool = false, loadId: UUID) async {
         log.info("resolveAndPlay: start for video id=\(video.id, privacy: .public) enqueue=\(loadMore)")
+        guard currentLoadID == loadId else { return }
         // Watch the manager's progress dictionary so the player UI can render a real-time progress
         // bar. Cancelled in `dismiss()` and replaced on each `load`.
         startProgressObservation(for: video.id)
-
-        // Three-tier playback resolution:
-        //   1. `ensureDownloaded` — yt-dlp into local file, then YouTubeKit progressive fallback
-        //      inside it. Returns a `file://` URL on success.
-        //   2. **HLS streaming** — last resort when every download path is blocked (PoT 403s,
-        //      cipher-decode broken, etc.). `AVPlayerItem(url:)` accepts an HLS master-playlist
-        //      URL identically to a file URL — AVFoundation handles segment fetching itself, so
-        //      we get playback without needing to predownload or decode signature ciphers. The
-        //      trade-off is no local file ⇒ the video isn't watchable offline, doesn't appear in
-        //      Downloads, and doesn't burn cache storage. But it plays.
-        let playbackURL: URL
-        do {
-            loadState = .downloading(progress: 0, phase: nil)
-            // `.userInitiated` priority — the user just tapped Play and is actively waiting.
-            // If a long background queue (playlist Download All) is in flight, this jumps the
-            // line so playback starts as soon as the currently-running yt-dlp finishes, instead
-            // of after every queued download.
-            playbackURL = try await DownloadManager.shared.ensureDownloaded(
-                video: video,
-                quality: preferences.preferredQuality,
-                priority: .userInitiated
-            )
-            log.info("resolveAndPlay: local file \(playbackURL.path, privacy: .public)")
-        } catch YouTubeServiceError.cellularDownloadsDisabled {
-            log.error("resolveAndPlay: download path FAILED for \(video.id, privacy: .public): Cellular downloads disabled, skipping download)")
-            return
-        } catch {
-            log.error("resolveAndPlay: download path FAILED for \(video.id, privacy: .public): reason=\(String(describing: error), privacy: .public) — trying remote stream")
-            if let streamURL = await resolveStreamingURL(videoID: video.id, quality: preferences.preferredQuality) {
-                log.info("resolveAndPlay: streaming \(streamURL.absoluteString, privacy: .public)")
-                playbackURL = streamURL
-            } else {
-                log.error("resolveAndPlay: streaming fallback also unavailable for \(video.id, privacy: .public)")
-                loadState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-                stopProgressObservation()
-                return
-            }
-        }
+        guard let playbackURL = await resolvePlaybackURL(for: video, loadId: loadId) else { return }
+        guard currentLoadID == loadId else { return }
         let item = AVPlayerItem(url: playbackURL)
         loadItem(item)
         loadState = .readyToPlay
         updateNowPlaying()
         if autoplay { play() }
-        stopProgressObservation()
+        stopProgressObservation(for: loadId)
         log.info("resolveAndPlay: finished happy-path for \(video.id, privacy: .public)")
+    }
+    
+    private func fillQueueIfNeeded(for video: Video, loadMore: Bool) {
         // Fire-and-forget queue fill — uses YouTube's `/next` (WEB) endpoint, independent of the
         // resolver's `/player` (IOS) endpoint, so it can't interfere with playback that's already
         // running. Failures are logged but never surface to the user; queue stays as-is on error.
@@ -500,7 +548,18 @@ final class PlayerStateManager {
         case .generatedPlaylist:
             if loadMore {
                 Task { [weak self] in
-                    await self?.fillQueueWithMixVideos(for: video, withContinuation: self?.currentVideoInfo?.continuation)
+                    if let continuation = self?.continuation {
+                        await self?.fillQueueWithMixVideos(for: video, withContinuation: continuation)
+                    } else {
+                        await self?.fillQueueWithMixVideos(for: video)
+                    }
+                    // TODO: revisit
+                    // naive prefetch of the first items in the queue (visible on screen) to reduce UI
+                    // flicker for the video metadata
+                    let queuedVideos = self?.queue.upcomingItems(count: 5) ?? []
+                    for queuedVideo in queuedVideos {
+                        await VideoMetadataPrefetcher.shared.enqueue(videoID: queuedVideo.id)
+                    }
                     await self?.prefetchNextUpcoming()
                 }
             } else {
@@ -510,7 +569,6 @@ final class PlayerStateManager {
             // TODO: all videos playlist videos are queued at the start, check performance on large sets
             prefetchNextUpcoming()
         }
-        
     }
 
     /// Fires `DownloadManager.ensureDownloaded` for just the next queued video, in the background.
@@ -594,6 +652,7 @@ final class PlayerStateManager {
     /// fresh "up next" queue is ready to advance when the current track ends.
     private func fillQueueWithRecommendations(for seed: Video) async {
         do {
+            // TODO: consider using prefetcher for POST /get_watch
             let info = try await VideoService().fetchMoreInfo(id: seed.id)
             // Only append recommendations that aren't already queued, preserving the user's own
             // ordering if they came from a "Play all" playlist load.
@@ -613,28 +672,28 @@ final class PlayerStateManager {
     /// fresh "up next" queue is ready to advance when the current track ends.
     private func fillQueueWithMixVideos(for seed: Video) async {
         do {
-            currentVideoInfo = try await VideoService().fetchMixInfoTVHTML5(id: seed.id, playlistId: seed.playlistId)
-            // save continuation
+            // TODO: consider using prefetcher for POST /get_watch
+            let info = try await VideoService().fetchMixInfoTVHTML5(id: seed.id, playlistId: seed.playlistId)
+            self.continuation = info.continuation
             // Only append recommendations that aren't already queued, preserving the user's own
             // ordering if they came from a "Play all" playlist load.
             let existingIDs = Set(queue.items.map(\.id))
-            if let toAppend = currentVideoInfo?.recommended.filter({ !existingIDs.contains($0.id) }) {
-                for rec in toAppend {
-                    queue.append(rec)
-                }
-                log.info("Queued \(toAppend.count, privacy: .public) mix recommendations for \(seed.id, privacy: .public) \(seed.playlistId, privacy: .public)")
+            let toAppend = info.recommended.filter({ !existingIDs.contains($0.id) })
+            for rec in toAppend {
+                queue.append(rec)
             }
+            log.info("Queued \(toAppend.count, privacy: .public) mix recommendations for \(seed.id, privacy: .public) \(seed.playlistId, privacy: .public)")
         } catch {
             log.notice("Mix fetch failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
     
-    // TODO: add property continuation on Video to avoid maintaining currentVideoInfo consistent
     private func fillQueueWithMixVideos(for seed: Video, withContinuation continuation: String?) async {
         do {
+            // TODO: consider using prefetcher for POST /get_watch
             guard let continuationToken = continuation else { return }
             let info = try await VideoService().fetchMoreMixInfoTVHTML5(id: seed.id, continuation: continuationToken)
-            currentVideoInfo?.continuation = info.continuation
+            self.continuation = info.continuation
             // Only append recommendations that aren't already queued, preserving the user's own
             // ordering if they came from a "Play all" playlist load.
             let existingIDs = Set(queue.items.map(\.id))
