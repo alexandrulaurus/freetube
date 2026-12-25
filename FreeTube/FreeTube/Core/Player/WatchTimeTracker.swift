@@ -132,6 +132,16 @@ public final class WatchTimeTracker {
               position > 0 else {
             return
         }
+        
+        // TODO: revisit
+        // best effort sync, regardless of checkpoints, the video syncs in the youtube history
+        // needs 2 checkpoints for the video to be marked fully watched
+        // or 1 checkpoint to be marked as started watching, using 2 for the time being to
+        // minimize network requests and avoiding just 1 because having a video history
+        // with just started videos is weird
+        if checkpointCount > 2 {
+            return
+        }
 
         if let last = lastCheckpointAt,
            Date().timeIntervalSince(last) < currentCheckpointInterval {
