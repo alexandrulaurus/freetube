@@ -1,5 +1,5 @@
 {
-  "originHash" : "8ec5d54e0145435c199761b7dd002153326740a9b93906d0eefc4c5791c0f98d",
+  "originHash" : "23807e67474e760187ad310242599ad40f4bc2db6a5772dfd82a909004258357",
   "pins" : [
     {
       "identity" : "ffmpeg-ios-lame",
@@ -105,7 +105,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/alexandrulaurus/YoutubeDL-iOS",
       "state" : {
-        "revision" : "1b104f7fc5185c099aaaf4a55944baf21e3649ea",
+        "revision" : "e5eb38cadf2f3f6d0d90f1dd171a32de370e6122",
         "version" : "0.1.0"
       }
     }

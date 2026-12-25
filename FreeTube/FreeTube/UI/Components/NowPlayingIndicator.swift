@@ -1,40 +1,88 @@
 import SwiftUI
-import SwimplyPlayIndicator
 
-/// Animated audio-bars indicator (via `SwimplyPlayIndicator`) marking the currently-playing
-/// video in lists. Reads `PlayerStateManager` to derive the indicator's `AudioState`:
-///   - `.play` — this row's video matches `player.currentVideo` and `isPlaying == true`
-///   - `.pause` — this row's video matches but playback is paused (bars freeze mid-animation)
-///   - `.stop` — this row isn't the current video (indicator collapses to opacity 0 internally)
-///
-/// Wrap call sites with a simple identity check so we only mount this view where it's relevant.
-/// SwimplyPlayIndicator manages its own animation lifecycle; we just keep the state binding fresh.
 @available(iOS 17.0, *)
 struct NowPlayingIndicator: View {
+
     let videoID: String
+
     @Environment(PlayerStateManager.self) private var player
 
-    /// Local mirror that the library mutates via its `@Binding`. We sync from the player on
-    /// every render so taps that play/pause externally are reflected in the bars.
-    @State private var audioState: SwimplyPlayIndicator.AudioState = .stop
-
-    var body: some View {
-        SwimplyPlayIndicator(
-            state: $audioState,
-            count: 3,
-            color: Color.accentColor,
-            style: .modern
-        )
-        .frame(width: 16, height: 16)
-        .onChange(of: player.currentVideo?.id, initial: true) { _, _ in syncState() }
-        .onChange(of: player.isPlaying, initial: true) { _, _ in syncState() }
+    private var isPlaying: Bool {
+        player.currentVideo?.id == videoID && player.isPlaying
     }
 
-    private func syncState() {
-        guard player.currentVideo?.id == videoID else {
-            audioState = .stop
-            return
+    var body: some View {
+        BarPlayingIndicator(
+            isPlaying: isPlaying,
+            color: .accentColor,
+            barCount: 3
+        )
+        .frame(width: 16, height: 18)
+    }
+}
+
+@available(iOS 17.0, *)
+struct BarPlayingIndicator: View {
+
+    let isPlaying: Bool
+    var color: Color = .accentColor
+    var barCount: Int = 3
+
+    private let barWidth: CGFloat = 4
+    private let spacing: CGFloat = 2
+    private let minimumHeight: CGFloat = 4
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: spacing) {
+            ForEach(0..<max(1, barCount), id: \.self) { index in
+                AnimatedBar(
+                    isPlaying: isPlaying,
+                    color: color,
+                    barWidth: barWidth,
+                    minimumHeight: minimumHeight
+                )
+                .id(index)
+            }
         }
-        audioState = player.isPlaying ? .play : .pause
+        .offset(y: -2)
+        .frame(height: 18, alignment: .bottom)
+    }
+}
+
+@available(iOS 17.0, *)
+private struct AnimatedBar: View {
+
+    let isPlaying: Bool
+    let color: Color
+    let barWidth: CGFloat
+    let minimumHeight: CGFloat
+
+    @State private var height: CGFloat = 5
+
+    var body: some View {
+        Capsule()
+            .fill(color)
+            .frame(width: barWidth, height: height)
+            .task(id: isPlaying) {
+                guard isPlaying else {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        height = minimumHeight
+                    }
+                    return
+                }
+
+                while !Task.isCancelled {
+                    let duration = Double.random(in: 0.1...0.3)
+                    let newHeight = CGFloat.random(in: 7...20)
+
+                    withAnimation(.easeInOut(duration: duration)) {
+                        height = newHeight
+                    }
+
+                    try? await Task.sleep(
+                        for: .seconds(duration)
+                    )
+                }
+            }
     }
 }
