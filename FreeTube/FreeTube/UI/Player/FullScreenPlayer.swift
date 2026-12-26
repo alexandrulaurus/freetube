@@ -359,20 +359,10 @@ struct FullScreenPlayer: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .frame(width: 130)
+                .frame(width: 140)
                 .disabled(video.channelID.isEmpty)
 
-                // Video statistics
-                let statsRow = detailsStatsRow(video: video)
-
-                if !statsRow.isEmpty {
-                    Text(statsRow)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.opacity)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .layoutPriority(-1)
-                }
+                detailsStatsRow(video: video)
 
                 // Expand / collapse button
                 Button {
@@ -447,6 +437,39 @@ struct FullScreenPlayer: View {
                 .foregroundStyle(.secondary)
         }
     }
+    
+    /// Video statistics: ▶ 42K • 3 days ago • 4:32
+    @ViewBuilder
+    private func detailsStatsRow(video: Video) -> some View {
+        HStack(spacing: 4) {
+            if let views = video.viewCount, views > 0 {
+                Image(systemName: "play")
+                    .font(.system(size: 9, weight: .semibold))
+                Text(formatCount(views))
+            }
+            if video.publishedAt != nil || video.shortPublishedRelative != nil {
+                if video.viewCount ?? 0 > 0 {
+                    Text("•")
+                }
+                if let published = video.publishedAt {
+                    let relative = RelativeDateTimeFormatter()
+                    let _ = relative.unitsStyle = .short
+                    Text(relative.localizedString(for: published, relativeTo: .now))
+                } else if let shortPublishedRelative = video.shortPublishedRelative {
+                    Text(shortPublishedRelative)
+                }
+            }
+            if !video.durationString.isEmpty {
+                Text("•")
+                Text(video.durationString)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .contentTransition(.opacity)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .layoutPriority(-1)
+    }
 
     /// Picks the description text to render in the 2-line collapsed preview. Prefer the loaded
     /// details (more complete), fall back to the search-result snippet.
@@ -456,8 +479,9 @@ struct FullScreenPlayer: View {
         return raw
     }
 
+    /// TODO: deprecated, keeping it in case the view method doesn't pan out great
     /// `42K views • 3 days ago • 4:32`, omitting any pieces we don't have.
-    private func detailsStatsRow(video: Video) -> String {
+    private func detailsStatsRowString(video: Video) -> String {
         var parts: [String] = []
         if let views = video.viewCount, views > 0 {
             parts.append("\(formatCount(views)) views")
@@ -466,8 +490,8 @@ struct FullScreenPlayer: View {
             let relative = RelativeDateTimeFormatter()
             relative.unitsStyle = .short
             parts.append(relative.localizedString(for: published, relativeTo: .now))
-        } else if let publishedAtRelative = video.publishedRelative {
-            parts.append(publishedAtRelative)
+        } else if let shortPublishedRelative = video.shortPublishedRelative {
+            parts.append(shortPublishedRelative)
         }
         if !video.durationString.isEmpty {
             parts.append(video.durationString)
