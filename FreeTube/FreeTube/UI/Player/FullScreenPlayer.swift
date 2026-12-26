@@ -750,12 +750,10 @@ struct FullScreenPlayer: View {
         } label: {
             Image(systemName: "shuffle")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(player.queue.isShuffleOn ? Color.black : Color.primary)
                 .frame(width: 36, height: 28)
                 .background {
-                    if player.queue.isShuffleOn {
-                        Capsule().fill(.ultraThinMaterial)
-                    }
+                    Capsule().fill(player.queue.isShuffleOn ? Color.white : Color.clear)
                 }
         }
         .buttonStyle(.plain)
@@ -775,12 +773,28 @@ struct FullScreenPlayer: View {
         } label: {
             Image(systemName: player.queue.repeatMode == .one ? "repeat.1" : "repeat")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(player.queue.repeatMode == .off ? Color.primary : Color.black)
                 .frame(width: 36, height: 28)
                 .background {
-                    if player.queue.repeatMode != .off {
-                        Capsule().fill(.ultraThinMaterial)
-                    }
+                    Capsule().fill(player.queue.repeatMode != .off ? Color.white : Color.clear)
+                }
+        }
+        .buttonStyle(.plain)
+    }
+    
+    /// Autoplay pill — fills queue with recommendations for the video already opened
+    @ViewBuilder
+    private var autoplayButton: some View {
+        Button {
+            player.autoplay.toggle()
+            player.autoplayDidChange()
+        } label: {
+            Image(systemName: "autostartstop" )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(player.autoplay ? Color.black : Color.primary)
+                .frame(width: 36, height: 28)
+                .background {
+                    Capsule().fill(player.autoplay ? Color.white : Color.clear)
                 }
         }
         .buttonStyle(.plain)
@@ -817,6 +831,7 @@ struct FullScreenPlayer: View {
             HStack {
                 SectionHeader(title: "Up next")
                 Spacer()
+                autoplayButton
                 shuffleButton
                 repeatButton
             }
