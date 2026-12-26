@@ -54,8 +54,10 @@ final class HistoryViewModel {
 
     func remove(_ video: Video) async {
         do {
-            try await service.remove(videoID: video.id)
-            videos.removeAll { $0.id == video.id }
+            if let token = video.feedbackToken?.removeFromWatchHistory {
+                try await service.remove(feedbackToken: token)
+                videos.removeAll { $0.id == video.id }
+            }
         } catch {
             errorState = ErrorState(from: error)
         }

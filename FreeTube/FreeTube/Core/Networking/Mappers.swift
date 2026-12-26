@@ -41,7 +41,8 @@ enum Mappers {
             isLive: video.isLive,
             isShort: video.isShort,
             isUpcoming: video.isUpcoming,
-            playlistId: video.playlistId
+            playlistId: video.playlistId,
+            feedbackToken: video.feedbackToken
         )
     }
 
@@ -67,7 +68,8 @@ enum Mappers {
             isLive: yt.timeLength?.lowercased() == "live",
             isShort: yt.isShort ?? false,
             isUpcoming: yt.timeLength?.lowercased() == "upcoming",
-            playlistId: yt.playlistId
+            playlistId: yt.playlistId,
+            feedbackToken: FeedbackToken(removeFromWatchHistory: yt.feedbackToken?.removeFromWatchHistory ?? nil)
         )
     }
 

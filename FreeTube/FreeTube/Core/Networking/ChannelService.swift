@@ -184,7 +184,8 @@ final class ChannelService: ChannelServicing {
                 publishedRelative: v.publishedRelative,
                 descriptionSnippet: v.descriptionSnippet,
                 isLive: v.isLive,
-                isShort: requestType == .shorts
+                isShort: requestType == .shorts,
+                feedbackToken: nil
             )
         }
         return ChannelTab(items: newVideos, continuationToken: continuation.newContinuationToken)
@@ -257,7 +258,8 @@ final class ChannelService: ChannelServicing {
                 publishedRelative: v.publishedRelative,
                 descriptionSnippet: v.descriptionSnippet,
                 isLive: v.isLive,
-                isShort: type == .shorts
+                isShort: type == .shorts,
+                feedbackToken: nil
             )
         }
         // Trace decode rate so we can spot future YouTubeKit decoder gaps (e.g. when YouTube

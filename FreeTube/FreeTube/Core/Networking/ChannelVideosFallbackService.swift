@@ -278,7 +278,8 @@ final class ChannelVideosFallbackService: Sendable {
             publishedRelative: publishedRel,
             descriptionSnippet: nil,
             isLive: durationText == nil,
-            isShort: false
+            isShort: false,
+            feedbackToken: nil
         )
     }
 
@@ -354,7 +355,8 @@ final class ChannelVideosFallbackService: Sendable {
             publishedRelative: publishedRel,
             descriptionSnippet: nil,
             isLive: durationText == nil,
-            isShort: false
+            isShort: false,
+            feedbackToken: nil
         )
     }
 
