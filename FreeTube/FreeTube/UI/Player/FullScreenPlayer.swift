@@ -646,6 +646,7 @@ struct FullScreenPlayer: View {
             Image(systemName: "ellipsis.circle")
                 .font(.title2)
         }
+        .frame(width: 44, alignment: .trailing)
     }
 
     /// True when `AuthState` reports a logged-in session. Drives auth-gated visibility of the
