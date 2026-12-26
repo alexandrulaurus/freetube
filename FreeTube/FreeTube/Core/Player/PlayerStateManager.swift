@@ -60,6 +60,8 @@ final class PlayerStateManager {
     private(set) var duration: TimeInterval = 0
     var miniPlayerVisible: Bool = false
     var fullScreenPresented: Bool = false
+    /// Similar to youtube's autoplay, it enqueues recommendations for current video
+    var autoplay: Bool = false
 
     // MARK: - Derived state
     var isLoadingMetadata: Bool {
@@ -204,8 +206,8 @@ final class PlayerStateManager {
     /// Initial playback load, loads the video from a screen view (Home, Subscriptions, Playlists).
     /// This should be the entrypoint for a new playback and allows overriding the default
     /// behaviour of infinite queueing recommendations. This also resets queue context to `.off`
-    func load(_ video: Video, autoplay: Bool = true, contextOverride: LocalPlaybackContext = .recommendations) {
-        log.info("load(\(video.id, privacy: .public)) autoplay=\(autoplay, privacy: .public) context=\(String(describing: contextOverride), privacy: .public)")
+    func load(_ video: Video, contextOverride: LocalPlaybackContext = .recommendations) {
+        log.info("load(\(video.id, privacy: .public)) autoplay=\(self.autoplay, privacy: .public) context=\(String(describing: contextOverride), privacy: .public)")
         
         self.playbackContext = contextOverride
         self.queue.repeatMode = .off
@@ -215,24 +217,41 @@ final class PlayerStateManager {
         case .recommendations:
             // empty queue
             self.queue.replace(with: [])
-            internalLoad(video, loadMore: true)
+            // don't autoplay unless user taps on the button
+            self.autoplay = false
+            internalLoad(video, loadMore: false)
         case .generatedPlaylist:
             // empty queue
             self.queue.replace(with: [])
+            // enable autoplay to allow continuous playing of the videos in the mix
+            self.autoplay = true
             internalLoad(video, loadMore: true)
         case .userPlaylist:
             // do not empty queue since user playlists get fully preloaded
+            // enable autoplay to allow continuous playing of the videos in the playlist
+            self.autoplay = true
             internalLoad(video, loadMore: false)
         case .downloads:
             self.queue.replace(with: [])
+            // TODO: revisit, play only the selected video for now
+            self.autoplay = false
             internalLoad(video, loadMore: false)
         }
     }
     
     /// Loads a video selected from the queue
-    func loadFromQueue(_ video: Video, autoplay: Bool = true) {
-        log.info("loadFromQueue(\(video.id, privacy: .public)) autoplay=\(autoplay, privacy: .public) context=\(String(describing: self.playbackContext), privacy: .public)")
+    func loadFromQueue(_ video: Video) {
+        log.info("loadFromQueue(\(video.id, privacy: .public)) autoplay=\(self.autoplay, privacy: .public) context=\(String(describing: self.playbackContext), privacy: .public)")
         internalLoad(video, loadMore: false)
+    }
+    
+    func autoplayDidChange() {
+        log.info("autoplayDidChange autoplay=\(self.autoplay, privacy: .public) context=\(String(describing: self.playbackContext), privacy: .public)")
+        if let video = self.currentVideo,
+           // fill queue if there aren't items left to play besides the current screen
+           self.queue.upcomingItems(count: 5).count < 5 {
+            fillQueueIfNeeded(for: video, loadMore: true)
+        }
     }
     
     private func resolvePlaybackURL(for video: Video, loadId: UUID) async -> URL? {
@@ -293,8 +312,8 @@ final class PlayerStateManager {
         }
     }
     
-    private func internalLoad(_ video: Video, autoplay: Bool = true, loadMore: Bool = true) {
-        log.info("internalLoad(\(video.id, privacy: .public)) queueSize=\(self.queue.items.count) autoplay=\(autoplay, privacy: .public) enqueue=\(loadMore)")
+    private func internalLoad(_ video: Video, loadMore: Bool = true) {
+        log.info("internalLoad(\(video.id, privacy: .public)) queueSize=\(self.queue.items.count) autoplay=\(self.autoplay, privacy: .public) enqueue=\(loadMore)")
         let loadId = UUID()
         currentLoadID = loadId
         // Pause and tear down anything currently playing. Otherwise we'd keep streaming audio from
@@ -309,13 +328,11 @@ final class PlayerStateManager {
             player.removeAllItems()
         }
         syncWatchHistory(video)
-        // TODO: revisit, commented out to reduce UI flicker
         // youtube does not include channel thumbnail and other vidoe metadata in the response
         // with the list of vides upcoming in a mix so this needs to be fetched async; if we set here
         // the currentVideo, the UI will present an empty circle for channel, wrong title sometimes
-        // missing views and other metadata; commenting it out and plan to revisit/re-design the
-        // video metadata UI
-        // currentVideo = video
+        // missing views and other metadata; populate a selected video instead and display only in miniplayer
+        // to improve UI
         selectedVideo = video
         // TODO: revisit, commented out so fresh taps will always start a new play + recommendation queue
         // Keep the queue coherent. Fresh taps from search/home append the video; subsequent calls
@@ -335,7 +352,7 @@ final class PlayerStateManager {
         // recordWatchHistory(video: video)
         Task {
             guard currentLoadID == loadId else { return }
-            await resolveAndPlay(video: video, autoplay: autoplay, loadMore: loadMore, loadId: loadId)
+            await resolveAndPlay(video: video, loadMore: loadMore, loadId: loadId)
         }
         Task {
             let enrichedVideo = await addMissingMetadata(video: video)
@@ -515,7 +532,7 @@ final class PlayerStateManager {
         }
     }
 
-    private func resolveAndPlay(video: Video, autoplay: Bool, loadMore: Bool = false, loadId: UUID) async {
+    private func resolveAndPlay(video: Video, loadMore: Bool = false, loadId: UUID) async {
         log.info("resolveAndPlay: start for video id=\(video.id, privacy: .public) enqueue=\(loadMore)")
         guard currentLoadID == loadId else { return }
         // Watch the manager's progress dictionary so the player UI can render a real-time progress
@@ -527,7 +544,7 @@ final class PlayerStateManager {
         loadItem(item)
         loadState = .readyToPlay
         updateNowPlaying()
-        if autoplay { play() }
+        play()
         stopProgressObservation(for: loadId)
         log.info("resolveAndPlay: finished happy-path for \(video.id, privacy: .public)")
     }
@@ -755,7 +772,7 @@ final class PlayerStateManager {
         ) { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
-                if self.preferences.autoplayNext { self.playNext() }
+                if self.autoplay { self.playNext() }
             }
         }
 
