@@ -10,7 +10,7 @@ struct WatchHistoryPage: Sendable {
 protocol HistoryServicing: Sendable {
     func fetch() async throws -> WatchHistoryPage
     func fetchMore(continuation: String) async throws -> WatchHistoryPage
-    func remove(videoID: String) async throws
+    func remove(feedbackToken: String) async throws
 }
 
 /// Wraps `HistoryResponse` (groups videos by date) and `RemoveVideoFromHistroryResponse`. The
@@ -62,9 +62,19 @@ final class HistoryService: HistoryServicing {
         )
     }
 
-    func remove(videoID: String) async throws {
-        log.info("Remove from history \(videoID, privacy: .public) — not implemented (needs suppress token)")
-        throw YouTubeServiceError.notAuthenticated
+    func remove(feedbackToken: String) async throws {
+        log.info("remove(\(feedbackToken, privacy: .public))")
+        do {
+            let response = try await RemoveVideoFromHistroryResponse.sendThrowingRequest(
+                youtubeModel: client.model,
+                data: [.movingVideoId: feedbackToken]
+            )
+            guard !response.isDisconnected else { throw YouTubeServiceError.notAuthenticated }
+            guard response.success else { throw YouTubeServiceError.failToRemoveFromHistory }
+        } catch {
+            log.error("remove(\(feedbackToken, privacy: .public)) error removing video from history \(error.localizedDescription)")
+            throw YouTubeServiceError.unknown(error)
+        }
     }
 
     /// Flattens `HistoryBlock` groups into a single video array, preserving the response's
@@ -73,8 +83,8 @@ final class HistoryService: HistoryServicing {
     private func flatten(_ blocks: [HistoryResponse.HistoryBlock]) -> [Video] {
         var out: [Video] = []
         for block in blocks {
-            for entry in block.videosArray {
-                out.append(Mappers.video(from: entry.video))
+            for entry in block.contents {
+                out.append(Mappers.video(from: entry))
             }
         }
         return out

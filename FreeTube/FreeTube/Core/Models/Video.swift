@@ -22,6 +22,13 @@ struct Video: Identifiable, Hashable, Sendable {
     let isShort: Bool
     var isUpcoming: Bool = false
     var playlistId: String?
+    let feedbackToken: FeedbackToken?
+}
+
+/// Feedback tokens are unique tokens used to perform certain actions like "Not interested, Don't recommend channel"
+/// Only some of them are present based on where the request was made (eg. home page, subscriptions, history)
+struct FeedbackToken: Hashable, Sendable {
+    let removeFromWatchHistory: String?
 }
 
 extension Video {
@@ -42,7 +49,9 @@ extension Video {
         descriptionSnippet: String?,
         isLive: Bool,
         isShort: Bool,
-        isUpcoming: Bool = false
+        isUpcoming: Bool = false,
+        feedbackToken: FeedbackToken? = nil,
+        playlistId: String? = nil
     ) {
         self.init(
             id: id,
@@ -58,7 +67,9 @@ extension Video {
             descriptionSnippet: descriptionSnippet,
             isLive: isLive,
             isShort: isShort,
-            isUpcoming: isUpcoming
+            isUpcoming: isUpcoming,
+            playlistId: playlistId,
+            feedbackToken: feedbackToken
         )
     }
 }

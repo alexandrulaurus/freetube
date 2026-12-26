@@ -224,7 +224,8 @@ final class VideoService: VideoServicing {
             publishedRelative: response.publishedAtRelative,
             descriptionSnippet: response.videoDescription,
             isLive: response.isLive ?? false,
-            isShort: false
+            isShort: false,
+            feedbackToken: nil
         )
         let formats = (response.defaultFormats + response.downloadFormats).map(Mappers.format(from:))
         return VideoInfo(

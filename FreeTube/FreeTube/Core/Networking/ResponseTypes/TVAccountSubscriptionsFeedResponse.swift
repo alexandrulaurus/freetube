@@ -83,8 +83,9 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
             .arrayValue
             .map({$0["shelfRenderer"]})
 
-        for (index, shelf) in shelfs.enumerated() {
-            for tile in shelf["content", "horizontalListRenderer", "items"].arrayValue {
+        for shelf in shelfs {
+            let tiles = shelf["content", "horizontalListRenderer", "items"].arrayValue
+            for tile in tiles {
                 guard var video = self.getVideoFromTileRenderer(tile) else { continue }
                 if let name = video.channel?.name {
                     video.channel = self.getVideoChannel(tabs, for: name)
@@ -92,9 +93,7 @@ public struct TVAccountSubscriptionsFeedResponse: AuthenticatedContinuableRespon
                 if let shortRenderType = shelf["tvhtml5ShelfRendererType"].string {
                     video.isShort = (shortRenderType == "TVHTML5_SHELF_RENDERER_TYPE_SHORTS")
                 }
-                if index == 0 {
-                    video.isMostRelevant = true
-                }
+                video.isMostRelevant = tiles.count != 3
                 toReturn.results.append(video)
             }
         }
