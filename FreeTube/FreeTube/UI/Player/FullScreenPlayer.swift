@@ -826,7 +826,7 @@ struct FullScreenPlayer: View {
             // doesn't try to consume the outer scroll's gesture space.
             List {
                 ForEach(player.queue.items) { video in
-                    QueueRow(video: video)
+                    queueRow(video)
                         .listRowBackground(Color.clear)
                         // Pin a deterministic row height so the outer `.frame(height:)` below can
                         // calculate the exact List size — otherwise iOS's auto-sized rows end up
@@ -855,78 +855,86 @@ struct FullScreenPlayer: View {
             .frame(height: queueListHeight)
         }
     }
-
-    private struct QueueRow: View {
-        @Environment(PlayerStateManager.self) private var player
-        let video: Video
-        var body: some View {
-            let displayedVideo = player.metadataCache[video.id] ?? video
-            HStack(spacing: 0) {
-                Button {
-                    player.loadFromQueue(displayedVideo)
-                } label: {
-                    HStack(spacing: 12) {
-                        // Thumbnail with duration badge in the bottom-right corner — same affordance
-                        // YouTube uses on its own video tiles. Costs no extra row height.
-                        ZStack(alignment: .bottomTrailing) {
-                            KFImage(displayedVideo.thumbnailURL)
-                                .thumbnail(size: CGSize(width: 80, height: 45)) {
-                                    Color.gray.opacity(0.2)
-                                }
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 80, height: 45)
-                                .clipped()
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
-                                .overlay {
-                                    if displayedVideo.id == player.currentVideo?.id {
-                                        // Animated audio bars instead of the static speaker glyph. Animates only
-                                        // for the matched row; other rows render nothing because the parent `if`
-                                        // gates mounting.
-                                        NowPlayingIndicator(videoID: displayedVideo.id)
-                                            .frame(width: 80, height: 45)
-                                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    
+    @ViewBuilder
+    private func queueRow(_ video: Video) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                player.loadFromQueue(video)
+            } label: {
+                HStack(spacing: 12) {
+                    // Thumbnail with duration badge in the bottom-right corner — same affordance
+                    // YouTube uses on its own video tiles. Costs no extra row height.
+                    ZStack(alignment: .bottomTrailing) {
+                        ZStack {
+                            if let thumbnailURL = video.thumbnailURL {
+                                KFImage(thumbnailURL)
+                                    .thumbnail(size: CGSize(width: 80, height: 45)) {
+                                        Color.gray.opacity(0.2)
                                     }
-                                }
-                            if !displayedVideo.durationString.isEmpty {
-                                Text(displayedVideo.durationString)
-                                    .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 4)
-                                    .padding(.vertical, 1)
-                                    .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 3))
-                                    .padding(3)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else if let cachedThumb = DownloadsStore.shared
+                                .thumbnail(forVideoID: video.id)
+                                .flatMap(UIImage.init(data:)) {
+                                Image(uiImage: cachedThumb)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                Color.gray.opacity(0.2)
                             }
                         }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(displayedVideo.title)
-                                .font(.subheadline)
-                                .lineLimit(2)
-                            // Channel name + playback count joined by a middle dot. Either piece can be
-                            // empty (older listings sometimes omit view count), filter before joining so
-                            // there are no stray separators.
-                            // generated playlists do not have these informations at the time of view build
-                            // and lazy loading requires too many requests + cause inconsistencies with the rows
-                            // that have not loaded yet
-                            // at least this way it's consistent with youtube ui
-                            if player.playbackContext != .generatedPlaylist {
-                                let queueRowMetadata = [displayedVideo.channelName, displayedVideo.viewCountString]
-                                    .filter { !$0.isEmpty }
-                                    .joined(separator: " • ")
-                                Text(queueRowMetadata)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+                        .frame(width: 80, height: 45)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .overlay {
+                            if video.id == player.currentVideo?.id {
+                                // Animated audio bars instead of the static speaker glyph. Animates only
+                                // for the matched row; other rows render nothing because the parent `if`
+                                // gates mounting.
+                                NowPlayingIndicator(videoID: video.id)
+                                    .frame(width: 80, height: 45)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if !video.durationString.isEmpty {
+                            Text(video.durationString)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 3))
+                                .padding(3)
+                        }
                     }
-                }
-                .buttonStyle(.plain)
 
-                VideoMoreActionsMenu(video: displayedVideo)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(video.title)
+                            .font(.subheadline)
+                            .lineLimit(2)
+                        // Channel name + playback count joined by a middle dot. Either piece can be
+                        // empty (older listings sometimes omit view count), filter before joining so
+                        // there are no stray separators.
+                        // generated playlists do not have these informations at the time of view build
+                        // and lazy loading requires too many requests + cause inconsistencies with the rows
+                        // that have not loaded yet
+                        // don't display it at all and at least this way it's consistent (with youtube ui also)
+                        if player.playbackContext != .generatedPlaylist {
+                            let queueRowMetadata = [video.channelName, video.viewCountString]
+                                .filter { !$0.isEmpty }
+                                .joined(separator: " • ")
+                            Text(queueRowMetadata)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
+            .buttonStyle(.plain)
+
+            VideoMoreActionsMenu(video: video)
         }
     }
 

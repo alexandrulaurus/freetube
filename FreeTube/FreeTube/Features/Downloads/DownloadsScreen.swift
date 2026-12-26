@@ -573,7 +573,7 @@ struct DownloadsScreen: View {
             isLive: false,
             isShort: false
         )
-        player.load(video)
+        player.load(video, contextOverride: .downloads)
     }
 }
 
