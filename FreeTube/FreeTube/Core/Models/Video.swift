@@ -95,6 +95,11 @@ extension Video {
         }
         return String(format: "%d:%02d", minutes, seconds)
     }
+    
+    var shortPublishedRelative: String? {
+        guard let publishedRelative else { return nil }
+        return shortenRelativeDate(publishedRelative)
+    }
 
     /// Compact human-readable view-count string (e.g. "1.2M views", "856 views"). Empty when the
     /// API didn't return a count, so callers can hide the label entirely.
@@ -120,5 +125,31 @@ extension Video {
             return String(format: "%.0f", value)
         }
         return String(format: "%.1f", value)
+    }
+    
+    private func shortenRelativeDate(_ string: String) -> String {
+        guard !string.isEmpty else { return string }
+        let replacements: [(String, String)] = [
+            (#"\bseconds?\b"#, "sec"),
+            (#"\bminutes?\b"#, "min"),
+            (#"\bhours?\b"#, "h"),
+            (#"\bdays?\b"#, "d"),
+            (#"\bweeks?\b"#, "w"),
+            (#"\bmonths?\b"#, "m"),
+            (#"\byears?\b"#, "y")
+        ]
+        var result = string
+        for (pattern, replacement) in replacements {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+                continue
+            }
+            let range = NSRange(result.startIndex..., in: result)
+            result = regex.stringByReplacingMatches(
+                in: result,
+                range: range,
+                withTemplate: replacement
+            )
+        }
+        return result
     }
 }
