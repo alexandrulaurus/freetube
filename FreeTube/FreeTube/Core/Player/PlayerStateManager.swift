@@ -28,6 +28,12 @@ final class PlayerStateManager {
         case failed(String)
     }
     
+    enum MetadataLoadState: Equatable {
+        case idle
+        case fetching
+        case ready
+    }
+    
     enum LocalPlaybackContext: String, Equatable {
         case recommendations
         case generatedPlaylist
@@ -37,7 +43,10 @@ final class PlayerStateManager {
 
     // MARK: - Published state
 
+    /// Used for presentation in miniplayer and fullscreenplayer
     private(set) var currentVideo: Video?
+    /// Used for presentation override while new currentVideo is computed
+    private(set) var selectedVideo: Video?
     /// Only used by playbackContext == .generatedPlaylist, not used for other playback contexts, consider alternative
     private(set) var continuation: String?
     /// Cached artwork for the current video. Used both to populate `MPNowPlayingInfoCenter`
@@ -45,12 +54,18 @@ final class PlayerStateManager {
     /// than the SwiftUI `Image`. Refreshed when the current video changes.
     private(set) var currentArtwork: UIImage?
     private(set) var loadState: LoadState = .idle
+    private(set) var metadataLoadState: MetadataLoadState = .idle
     private(set) var isPlaying: Bool = false
     private(set) var elapsed: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     var miniPlayerVisible: Bool = false
     var fullScreenPresented: Bool = false
 
+    // MARK: - Derived state
+    var isLoadingMetadata: Bool {
+        metadataLoadState == .fetching
+    }
+    
     // MARK: - AVPlayer
 
     /// `AVQueuePlayer` to unlock `advanceToNextItem()` and queue introspection for future preload.
@@ -301,12 +316,14 @@ final class PlayerStateManager {
         // missing views and other metadata; commenting it out and plan to revisit/re-design the
         // video metadata UI
         // currentVideo = video
+        selectedVideo = video
         // TODO: revisit, commented out so fresh taps will always start a new play + recommendation queue
         // Keep the queue coherent. Fresh taps from search/home append the video; subsequent calls
         // from `playNext()` / `playPrevious()` find it already there and just update `currentIndex`.
         //queue.setCurrent(video)
         miniPlayerVisible = true
         loadState = .resolving
+        metadataLoadState = .fetching
         // Wipe transport state from the previous video so a stray time-observer tick during the
         // transition (the periodic callback can fire AFTER currentVideo flips but BEFORE the new
         // AVPlayerItem is installed) doesn't carry the old item's elapsed/duration into a save —
@@ -327,6 +344,7 @@ final class PlayerStateManager {
             currentVideo = enrichedVideo
             queue.setCurrent(enrichedVideo)
             refreshArtwork(for: video)
+            metadataLoadState = .ready
             fillQueueIfNeeded(for: video, loadMore: loadMore)
         }
     }

@@ -181,7 +181,9 @@ struct RootView: View {
         case .resolving, .downloading:
             return Image(systemName: popupImageName)
         default:
-            if let thumbnail {
+            if player.isLoadingMetadata {
+                return Image(systemName: "arrow.down.circle.fill")
+            } else if let thumbnail {
                 return Image(uiImage: thumbnail)
             }
             return Image(systemName: "play.rectangle.fill")
@@ -206,6 +208,9 @@ struct RootView: View {
         case .failed(let msg):
             return msg
         case .idle, .readyToPlay:
+            if player.isLoadingMetadata {
+                return "Loading details…"
+            }
             return player.currentVideo?.channelName ?? ""
         }
     }
@@ -215,7 +220,11 @@ struct RootView: View {
     private var popupImageName: String {
         switch player.loadState {
         case .resolving, .downloading: return "arrow.down.circle.fill"
-        default: return "play.rectangle.fill"
+        default:
+            if player.isLoadingMetadata {
+                return "arrow.down.circle.fill"
+            }
+            return "play.rectangle.fill"
         }
     }
 }
@@ -248,7 +257,7 @@ struct PopupContentWrapper: View {
 
     var body: some View {
         FullScreenPlayer()
-            .popupTitle(player.currentVideo?.title ?? "", subtitle: subtitleText)
+            .popupTitle(titleText, subtitle: subtitleText)
             .popupImage(image)
             .popupProgress(progress)
             .popupBarButtons {
@@ -322,6 +331,9 @@ struct PopupContentWrapper: View {
         case .failed(let msg):
             return msg
         case .idle, .readyToPlay:
+            if player.isLoadingMetadata {
+                return "Loading details…"
+            }
             return player.currentVideo?.channelName ?? ""
         }
     }
@@ -331,10 +343,20 @@ struct PopupContentWrapper: View {
         case .resolving, .downloading:
             return Image(systemName: "arrow.down.circle.fill")
         default:
-            if let thumbnail {
+            if player.isLoadingMetadata {
+                return Image(systemName: "arrow.down.circle.fill")
+            } else if let thumbnail {
                 return Image(uiImage: thumbnail)
             }
             return Image(systemName: "play.rectangle.fill")
+        }
+    }
+    
+    private var titleText: String {
+        if player.isLoadingMetadata {
+            return player.selectedVideo?.title ?? ""
+        } else {
+            return player.currentVideo?.title ?? " "
         }
     }
 }
