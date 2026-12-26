@@ -54,6 +54,8 @@ struct PlayerSurface: UIViewControllerRepresentable {
         controller.canStartPictureInPictureAutomaticallyFromInline =
             entersPiPAutomatically
         controller.allowsPictureInPicturePlayback = true
+        // present next/previous buttons on lockscreen
+        controller.updatesNowPlayingInfoCenter = false
     }
 
     // MARK: - Coordinator

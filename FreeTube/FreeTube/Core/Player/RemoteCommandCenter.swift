@@ -21,9 +21,6 @@ enum RemoteCommandCenter {
         center.skipBackwardCommand.removeTarget(nil)
         center.changePlaybackPositionCommand.removeTarget(nil)
 
-        center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipInterval)]
-        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipInterval)]
-
         center.playCommand.addTarget { [weak player] _ in
             player?.play()
             return .success
@@ -44,19 +41,17 @@ enum RemoteCommandCenter {
             player?.playPrevious()
             return .success
         }
-        center.skipForwardCommand.addTarget { [weak player] _ in
-            player?.seekRelative(by: skipInterval)
-            return .success
-        }
-        center.skipBackwardCommand.addTarget { [weak player] _ in
-            player?.seekRelative(by: -skipInterval)
-            return .success
-        }
         center.changePlaybackPositionCommand.addTarget { [weak player] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             player?.seek(to: event.positionTime)
             return .success
         }
+        
+        center.skipForwardCommand.isEnabled = false
+        center.skipBackwardCommand.isEnabled = false
+
+        center.nextTrackCommand.isEnabled = true
+        center.previousTrackCommand.isEnabled = true
 
         log.info("Remote command center wired")
     }
