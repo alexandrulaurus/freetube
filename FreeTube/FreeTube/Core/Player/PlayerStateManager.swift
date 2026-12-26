@@ -32,6 +32,7 @@ final class PlayerStateManager {
         case recommendations
         case generatedPlaylist
         case userPlaylist
+        case downloads
     }
 
     // MARK: - Published state
@@ -47,7 +48,6 @@ final class PlayerStateManager {
     private(set) var isPlaying: Bool = false
     private(set) var elapsed: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
-    var metadataCache: [String: Video] = [:]
     var miniPlayerVisible: Bool = false
     var fullScreenPresented: Bool = false
 
@@ -208,6 +208,9 @@ final class PlayerStateManager {
         case .userPlaylist:
             // do not empty queue since user playlists get fully preloaded
             internalLoad(video, loadMore: false)
+        case .downloads:
+            self.queue.replace(with: [])
+            internalLoad(video, loadMore: false)
         }
     }
     
@@ -321,7 +324,6 @@ final class PlayerStateManager {
             let enrichedVideo = await addMissingMetadata(video: video)
             // The user might have selected another video while metadata was loading.
             guard currentLoadID == loadId else { return }
-            metadataCache[video.id] = enrichedVideo
             currentVideo = enrichedVideo
             queue.setCurrent(enrichedVideo)
             refreshArtwork(for: video)
@@ -471,7 +473,7 @@ final class PlayerStateManager {
     }
     
     private func addMissingMetadata(video: Video) async -> Video {
-        log.info("addMissingMetadata(\(video.id))")
+        log.info("addMissingMetadata(\(video.id, privacy: .public))")
         guard video.channelThumbnailURL == nil ||
               video.descriptionSnippet == nil ||
               preferences.syncWatchHistory else {
@@ -568,6 +570,8 @@ final class PlayerStateManager {
         case .userPlaylist:
             // TODO: all videos playlist videos are queued at the start, check performance on large sets
             prefetchNextUpcoming()
+        case .downloads: break
+            // NO-OP
         }
     }
 

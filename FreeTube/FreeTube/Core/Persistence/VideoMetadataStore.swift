@@ -49,6 +49,14 @@ actor VideoMetadataStore {
             throw error
         }
     }
+    
+    func cachedInfo(for videoID: String) -> VideoInfo? {
+        guard let entry = cache[videoID],
+              Date().timeIntervalSince(entry.cachedAt) < cacheLifetime else {
+            return nil
+        }
+        return entry.info
+    }
 
     func isCached(_ videoID: String) -> Bool {
         guard let entry = cache[videoID] else { return false }

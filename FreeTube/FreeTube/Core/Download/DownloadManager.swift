@@ -837,14 +837,18 @@ final class DownloadManager: TemporaryDownloading {
     private func persistDownloaded(video: Video, fileURL: URL) async {
         let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?.int64Value ?? 0
         let thumb = await downloadThumbnailData(url: video.thumbnailURL)
+        // last moment check if metadata is available before persisting, but don't trigger network call
+        let enrichedVideo = await VideoMetadataStore.shared
+            .cachedInfo(for: video.id)
+            .map { Mappers.mergeCachedMetadata(from: $0, into: video) } ?? video
         log.debug("persistDownloaded(\(video.id, privacy: .public)) thumb=\(thumb == nil ? "nil" : "\(thumb!.count)B", privacy: .public) size=\(size, privacy: .public)")
         // File-system + xattr backed (no SwiftData): the metadata travels with the file.
         // `DownloadsStore.write` compresses the thumbnail to ~10 KB JPEG and posts the
         // change notification so the Downloads tab re-renders.
         DownloadsStore.shared.write(
-            videoID: video.id,
-            title: video.title,
-            channelName: video.channelName,
+            videoID: enrichedVideo.id,
+            title: enrichedVideo.title,
+            channelName: enrichedVideo.channelName,
             formatID: "ytdl",
             originalURL: nil,
             rawThumbnail: thumb,
