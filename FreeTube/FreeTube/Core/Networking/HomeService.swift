@@ -36,8 +36,6 @@ final class HomeService: HomeServicing {
                     return !isShort
                 }
                 .map(Mappers.video(from:))
-//            var seenIds = Set(videos.map(\.id))
-//            videos = newVideos.filter { seenIds.insert($0.id).inserted }
             var sections: [HomeFeedSection] = []
             if !newVideos.isEmpty {
                 sections.append(HomeFeedSection(id: "home-All", title: "All", videos: newVideos, continuation: response.continuationToken))
@@ -51,18 +49,12 @@ final class HomeService: HomeServicing {
             // first chip is All but it's contents were already fetched, skip it
             for chip in response.chipNavigationInfo.dropFirst(1) {
                 if let continuation = chip.continuation {
-//                    let chipResponse = try await HomeScreenResponse.Continuation.sendThrowingRequest(
-//                        youtubeModel: client.model,
-//                        data: [.continuation: continuation]
-//                    )
-//                    if !chipResponse.results.isEmpty {
-                        sections.append(HomeFeedSection(
-                            id: "home-\(chip.name)",
-                            title: chip.name,
-                            videos: [],
-                            continuation: chip.continuation
-                        ))
-//                    }
+                    sections.append(HomeFeedSection(
+                        id: "home-\(chip.name)",
+                        title: chip.name,
+                        videos: [],
+                        continuation: continuation
+                    ))
                 }
             }
             if !sections.isEmpty {
@@ -151,8 +143,6 @@ final class HomeService: HomeServicing {
                     return !isShort
                 }
                 .map(Mappers.video(from:))
-//            var seenIds = Set(videos.map(\.id))
-//            videos = newVideos.filter { seenIds.insert($0.id).inserted }
             return HomeFeedSection(id: "home-\(title)", title: title, videos: newVideos, continuation: response.continuationToken)
         } catch {
             throw YouTubeServiceError.network(error)
