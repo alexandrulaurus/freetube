@@ -3,7 +3,9 @@ import Foundation
 struct HomeFeedSection: Identifiable, Sendable {
     let id: String
     let title: String?
-    let videos: [Video]
+    var videos: [Video]
+    var continuation: String?
+    var isLoadingMore: Bool = false
 }
 
 struct HomeFeed: Sendable {

@@ -6,6 +6,7 @@ protocol HomeServicing: Sendable {
     func fetchHome() async throws -> HomeFeed
     func fetchMore(continuation: String) async throws -> HomeFeed
     func fetchTrending() async throws -> [Video]
+    func fetchMoreInSection(title: String, continuation: String) async throws -> HomeFeedSection
 }
 
 /// Wraps YouTubeKit's `HomeScreenResponse` (+Continuation) and `TrendingVideosResponse`.
@@ -32,15 +33,40 @@ final class HomeService: HomeServicing {
             let newVideos = response.results
                 .filter {
                     let isShort = preferences.hideShorts && ($0.isShort ?? false)
-                    let isMostRelevant = preferences.hideMostRelevant && ($0.isMostRelevant ?? false)
-                    return !isShort && !isMostRelevant
+                    return !isShort
                 }
                 .map(Mappers.video(from:))
-            var seenIds = Set(videos.map(\.id))
-            videos = newVideos.filter { seenIds.insert($0.id).inserted }
-            if !videos.isEmpty {
-                let section = HomeFeedSection(id: "home", title: nil, videos: videos)
-                return HomeFeed(sections: [section], continuationToken: response.continuationToken)
+//            var seenIds = Set(videos.map(\.id))
+//            videos = newVideos.filter { seenIds.insert($0.id).inserted }
+            var sections: [HomeFeedSection] = []
+            if !newVideos.isEmpty {
+                sections.append(HomeFeedSection(id: "home-All", title: "All", videos: newVideos, continuation: response.continuationToken))
+            }
+            // Continuations require visitor data and that might not be available yet,
+            // use it from the HomeScreenResponse
+            if let visitorData = response.visitorData, !visitorData.isEmpty {
+                client.model.visitorData = visitorData
+                client.tvHtmlModel.visitorData = visitorData
+            }
+            // first chip is All but it's contents were already fetched, skip it
+            for chip in response.chipNavigationInfo.dropFirst(1) {
+                if let continuation = chip.continuation {
+//                    let chipResponse = try await HomeScreenResponse.Continuation.sendThrowingRequest(
+//                        youtubeModel: client.model,
+//                        data: [.continuation: continuation]
+//                    )
+//                    if !chipResponse.results.isEmpty {
+                        sections.append(HomeFeedSection(
+                            id: "home-\(chip.name)",
+                            title: chip.name,
+                            videos: [],
+                            continuation: chip.continuation
+                        ))
+//                    }
+                }
+            }
+            if !sections.isEmpty {
+                return HomeFeed(sections: sections, continuationToken: response.continuationToken)
             }
             // YouTube returns an empty home feed for anonymous users (no cookies). We don't want
             // the user staring at a blank tab in that case, so fall back to a curated discovery
@@ -100,14 +126,34 @@ final class HomeService: HomeServicing {
             let newVideos = response.results
                 .filter {
                     let isShort = preferences.hideShorts && ($0.isShort ?? false)
-                    let isMostRelevant = preferences.hideMostRelevant && ($0.isMostRelevant ?? false)
-                    return !isShort && !isMostRelevant
+                    return !isShort
                 }
                 .map(Mappers.video(from:))
             var seenIds = Set(videos.map(\.id))
             videos = newVideos.filter { seenIds.insert($0.id).inserted }
-            let section = HomeFeedSection(id: "home-cont-\(UUID().uuidString)", title: nil, videos: videos)
+            let section = HomeFeedSection(id: "home-cont-\(UUID().uuidString)", title: nil, videos: videos, continuation: response.continuationToken)
             return HomeFeed(sections: [section], continuationToken: response.continuationToken)
+        } catch {
+            throw YouTubeServiceError.network(error)
+        }
+    }
+    
+    func fetchMoreInSection(title: String, continuation: String) async throws -> HomeFeedSection {
+        log.info("fetchMoreInSection title=\(title)")
+        do {
+            let response = try await HomeScreenResponse.Continuation.sendThrowingRequest(
+                youtubeModel: client.model,
+                data: [.continuation: continuation]
+            )
+            let newVideos = response.results
+                .filter {
+                    let isShort = preferences.hideShorts && ($0.isShort ?? false)
+                    return !isShort
+                }
+                .map(Mappers.video(from:))
+//            var seenIds = Set(videos.map(\.id))
+//            videos = newVideos.filter { seenIds.insert($0.id).inserted }
+            return HomeFeedSection(id: "home-\(title)", title: title, videos: newVideos, continuation: response.continuationToken)
         } catch {
             throw YouTubeServiceError.network(error)
         }

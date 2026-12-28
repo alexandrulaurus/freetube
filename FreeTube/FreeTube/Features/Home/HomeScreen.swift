@@ -19,6 +19,8 @@ import SwiftData
 struct HomeScreen: View {
     @State private var model = HomeViewModel()
     @State private var searchModel = SearchViewModel()
+    @State private var scrollPosition: Video.ID?
+    @State private var hasPlayedScrollHint = false
     @Environment(PlayerStateManager.self) private var player
     @Environment(\.modelContext) private var modelContext
 
@@ -52,7 +54,7 @@ struct HomeScreen: View {
                     }
                 }
             }
-            .navigationTitle("Search")
+            .navigationTitle("Home")
             .modifier(ConditionalSearchable(
                 text: $searchModel.query,
                 enabled: !MacIntegration.isRunningOnMac,
@@ -111,38 +113,82 @@ struct HomeScreen: View {
             }
 
             ForEach(model.sections) { section in
-                if let title = section.title {
-                    SectionHeader(title: title)
-                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                }
+                VStack(alignment: .leading, spacing: 12) {
+                    if let title = section.title {
+                        SectionHeader(title: title)
+                            .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
 
-                ForEach(section.videos) { video in
-                    VideoCard(video: video,
-                              onTap: {
-                        if video.playlistId != nil {
-                            player.load(video, contextOverride: .generatedPlaylist)
-                        } else {
-                            player.load(video)
-                        }
-                    },
-                              showsMoreMenu: true)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .onAppear {
-                            // youtube mixes or radios (generated playlists) have missing metadata (channel, video metadata ie. views)
-                            // so for those issue prefetch requests to store those missing details so that tapping on a
-                            // video card of type mix will have those details ready (or at least fetching) to be presented
-                            if video.playlistId != nil  {
-                                model.prefetchMetadata(for: video)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 12) {
+                            ForEach(section.videos) { video in
+                                VideoCard(
+                                    video: video,
+                                    onTap: {
+                                        if video.playlistId != nil {
+                                            player.load(video, contextOverride: .generatedPlaylist)
+                                        } else {
+                                            player.load(video)
+                                        }
+                                    },
+                                    showsMoreMenu: true
+                                )
+                                .id(video.id)
+                                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                                .frame(width: 400)
+                                .onAppear {
+                                    // youtube mixes or radios (generated playlists) have missing metadata (channel, video metadata ie. views)
+                                    // so for those issue prefetch requests to store those missing details so that tapping on a
+                                    // video card of type mix will have those details ready (or at least fetching) to be presented
+                                    if video.playlistId != nil  {
+                                         model.prefetchMetadata(for: video)
+                                    }
+                                    guard section.videos.last?.id == video.id else { return }
+                                    Task { await model.loadSection(id: section.id) }
+                                }
                             }
-                            guard section.id == model.sections.last?.id else { return }
-                            guard section.videos.suffix(5).contains(where: { $0.id == video.id }) else { return }
-                            guard model.continuationToken != nil, !model.isLoading else { return }
-                            Task { await model.loadMore() }
+                            
+                            if section.isLoadingMore {
+                                ProgressView()
+                                    .frame(width: 60, height: 180)
+                            }
                         }
+                        .scrollTargetLayout()
+                    }
+                    .scrollPosition(id: $scrollPosition, anchor: .leading)
+                    .task(id: section.id) {
+                        guard section.id == model.sections.first?.id,
+                              !hasPlayedScrollHint,
+                              let firstVideo = section.videos.first,
+                              section.videos.count > 1 else {
+                            return
+                        }
+                        hasPlayedScrollHint = true
+                        try? await Task.sleep(for: .milliseconds(1000))
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.easeInOut(duration: 0.4)) {
+                            scrollPosition = section.videos[1].id
+                        }
+                        try? await Task.sleep(for: .milliseconds(500))
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.spring(response: 0.6, dampingFraction: 0.65)) {
+                            scrollPosition = firstVideo.id
+                        }
+                    }
+                    
+                }
+                .padding(.vertical, 8)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .onAppear {
+                    if section.videos.isEmpty {
+                        Task { await model.loadSection(id: section.id) }
+                    }
                 }
             }
 

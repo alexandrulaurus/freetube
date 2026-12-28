@@ -26,6 +26,7 @@ struct VideoCard: View {
             Button(action: onTap) {
                 thumbnail
             }
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(verbatim: "\(video.title), \(video.channelName)"))
