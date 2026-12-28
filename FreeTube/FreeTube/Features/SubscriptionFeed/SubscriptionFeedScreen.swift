@@ -11,6 +11,7 @@ import SwiftData
 @available(iOS 17.0, *)
 struct SubscriptionFeedScreen: View {
     @State private var model = SubscriptionFeedViewModel()
+    @State private var cardWidth: CGFloat = 0
     @Environment(PlayerStateManager.self) private var player
     @Environment(\.modelContext) private var modelContext
     
@@ -63,8 +64,10 @@ struct SubscriptionFeedScreen: View {
                 }
 
                 ForEach(section.videos) { video in
-                    VideoCard(video: video, onTap: { player.load(video) }, showsMoreMenu: true)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
+                    VideoCard(video: video, onTap: { player.load(video) }, showsMoreMenu: true, width: max(0 ,cardWidth - 12))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .onAppear {
@@ -83,6 +86,18 @@ struct SubscriptionFeedScreen: View {
                     .listRowBackground(Color.clear)
             }
         }
+        .background {
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear {
+                        cardWidth = geometry.size.width
+                    }
+                    .onChange(of: geometry.size.width) { _, newWidth in
+                        cardWidth = newWidth
+                    }
+            }
+        }
         .listStyle(.plain)
+            
     }
 }

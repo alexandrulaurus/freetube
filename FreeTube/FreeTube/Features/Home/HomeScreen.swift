@@ -21,6 +21,7 @@ struct HomeScreen: View {
     @State private var searchModel = SearchViewModel()
     @State private var scrollPosition: Video.ID?
     @State private var hasPlayedScrollHint = false
+    @State private var shelfWidth: CGFloat = 0
     @Environment(PlayerStateManager.self) private var player
     @Environment(\.modelContext) private var modelContext
 
@@ -133,13 +134,12 @@ struct HomeScreen: View {
                                             player.load(video)
                                         }
                                     },
-                                    showsMoreMenu: true
+                                    showsMoreMenu: true,
+                                    width: max(0, shelfWidth - 12)
                                 )
                                 .id(video.id)
-                                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 12, trailing: 0))
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
-                                .frame(width: 400)
                                 .onAppear {
                                     // youtube mixes or radios (generated playlists) have missing metadata (channel, video metadata ie. views)
                                     // so for those issue prefetch requests to store those missing details so that tapping on a
@@ -159,6 +159,8 @@ struct HomeScreen: View {
                         }
                         .scrollTargetLayout()
                     }
+                    .padding(.horizontal, 6)
+                    .clipped()
                     .scrollPosition(id: $scrollPosition, anchor: .leading)
                     .task(id: section.id) {
                         guard section.id == model.sections.first?.id,
@@ -179,7 +181,17 @@ struct HomeScreen: View {
                             scrollPosition = firstVideo.id
                         }
                     }
-                    
+                }
+                .background {
+                    GeometryReader { geometry in
+                        Color.clear
+                            .onAppear {
+                                shelfWidth = geometry.size.width
+                            }
+                            .onChange(of: geometry.size.width) { _, newWidth in
+                                shelfWidth = newWidth
+                            }
+                    }
                 }
                 .padding(.vertical, 8)
                 .listRowInsets(EdgeInsets())
@@ -245,6 +257,22 @@ struct HomeScreen: View {
                 .font(.caption)
                 .buttonStyle(.plain)
                 .textCase(nil)
+            }
+        }
+    }
+    
+    private struct WidthReader: View {
+        @Binding var width: CGFloat
+
+        var body: some View {
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear {
+                        width = geometry.size.width
+                    }
+                    .onChange(of: geometry.size.width) { _, newWidth in
+                        width = newWidth
+                    }
             }
         }
     }

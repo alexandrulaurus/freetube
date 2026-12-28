@@ -11,6 +11,7 @@ struct VideoCard: View {
     let video: Video
     var onTap: () -> Void = {}
     var showsMoreMenu: Bool = false
+    var width: CGFloat? = nil
 
     /// Channel name plus the playback count and relative upload date. Joined by middle dots so
     /// the line reads naturally and any missing segment is dropped without leaving stray
@@ -37,27 +38,16 @@ struct VideoCard: View {
             // Menu, since SwiftUI's outer Button consumes the gesture first.
             metadataRow
         }
+        .frame(width: width, alignment: .leading)
     }
 
     private var thumbnail: some View {
         ZStack(alignment: .bottomTrailing) {
-            GeometryReader { geometry in
-                KFImage(video.thumbnailURL)
-                    .thumbnail(size: CGSize(
-                        width: geometry.size.width,
-                        height: geometry.size.width * 9 / 16
-                    )) {
-                        Color.gray.opacity(0.2)
-                    }
-                    .resizable()
-                    .scaledToFill()
-                    .frame(
-                        width: geometry.size.width,
-                        height: geometry.size.width * 9 / 16
-                    )
-                    .clipped()
-            }
-            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            KFImage(video.thumbnailURL)
+                .resizable()
+                .scaledToFill()
+                .frame(width: width, height: width.map { $0 * 9 / 16 })
+                .clipped()
 
             Text(video.durationString)
                 .font(.caption2)
@@ -106,6 +96,6 @@ struct VideoCard: View {
                 VideoMoreActionsMenu(video: video)
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 4)
     }
 }
