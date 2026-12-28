@@ -260,22 +260,6 @@ struct HomeScreen: View {
             }
         }
     }
-    
-    private struct WidthReader: View {
-        @Binding var width: CGFloat
-
-        var body: some View {
-            GeometryReader { geometry in
-                Color.clear
-                    .onAppear {
-                        width = geometry.size.width
-                    }
-                    .onChange(of: geometry.size.width) { _, newWidth in
-                        width = newWidth
-                    }
-            }
-        }
-    }
 
     /// Persists the trimmed query to history (upsert by query string) then fires
     /// `searchModel.submit()`. Same logic the dedicated Search tab used to run.

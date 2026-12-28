@@ -42,6 +42,18 @@ struct VideoCard: View {
     }
 
     private var thumbnail: some View {
+        Group {
+            if video.playlistId != nil {
+                StackedThumbnail {
+                    thumbnailImage
+                }
+            } else {
+                thumbnailImage
+            }
+        }
+    }
+    
+    private var thumbnailImage: some View {
         ZStack(alignment: .bottomTrailing) {
             KFImage(video.thumbnailURL)
                 .resizable()
@@ -98,4 +110,45 @@ struct VideoCard: View {
         }
         .padding(.horizontal, 4)
     }
+    
+    
+    struct StackedThumbnail<Content: View>: View {
+        let content: Content
+
+        init(@ViewBuilder content: () -> Content) {
+            self.content = content()
+        }
+
+        var body: some View {
+            ZStack(alignment: .top) {
+                // Back layer
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.gray.opacity(0.9))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color.black, lineWidth: 1)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 0)
+
+                // Middle layer
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(Color.gray.opacity(0.9))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color.black, lineWidth: 1)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 4)
+
+                // Actual thumbnail
+                content
+                    .clipShape(
+                        RoundedRectangle(cornerRadius: 12)
+                    )
+                    .padding(.top, 8)
+            }
+        }
+    }
+
 }

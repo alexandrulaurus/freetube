@@ -66,7 +66,7 @@ struct SubscriptionFeedScreen: View {
                 ForEach(section.videos) { video in
                     VideoCard(video: video, onTap: { player.load(video) }, showsMoreMenu: true, width: max(0 ,cardWidth - 12))
                         .padding(.horizontal, 6)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 8)
                         .listRowInsets(EdgeInsets())
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
