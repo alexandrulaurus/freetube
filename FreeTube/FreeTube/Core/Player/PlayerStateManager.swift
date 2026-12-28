@@ -256,7 +256,7 @@ final class PlayerStateManager {
     
     private func resolvePlaybackURL(for video: Video, loadId: UUID) async -> URL? {
         guard currentLoadID == loadId else { return nil }
-        // Two-tier playback resolution:
+        // Two-tier playback resolution (except for live videos which take the streaming path):
         //   1. `ensureDownloaded` — yt-dlp into local file, then YouTubeKit progressive fallback
         //      inside it. Returns a `file://` URL on success.
         //   2. **HLS streaming** — last resort when every download path is blocked (PoT 403s,
@@ -267,6 +267,17 @@ final class PlayerStateManager {
         //      Downloads, and doesn't burn cache storage. But it plays.
         do {
             loadState = .downloading(progress: 0, phase: nil)
+            if video.isLive {
+                if let streamURL = await resolveStreamingURL(videoID: video.id, quality: preferences.preferredQuality) {
+                    log.info("resolveAndPlay: live streaming \(streamURL.absoluteString, privacy: .public)")
+                    return streamURL
+                } else {
+                    log.warning("resolveAndPlay: live streaming unavailable for \(video.id, privacy: .public)")
+                    loadState = .failed("Live streaming failed ")
+                    stopProgressObservation(for: loadId)
+                    return nil
+                }
+            }
             // `.userInitiated` priority — the user just tapped Play and is actively waiting.
             // If a long background queue (playlist Download All) is in flight, this jumps the
             // line so playback starts as soon as the currently-running yt-dlp finishes, instead
@@ -285,15 +296,9 @@ final class PlayerStateManager {
             return nil
         } catch {
             log.error("resolveAndPlay: download path FAILED for \(video.id, privacy: .public): reason=\(String(describing: error), privacy: .public) — trying remote stream")
-            if let streamURL = await resolveStreamingURL(videoID: video.id, quality: preferences.preferredQuality) {
-                log.info("resolveAndPlay: streaming \(streamURL.absoluteString, privacy: .public)")
-                return streamURL
-            } else {
-                log.error("resolveAndPlay: streaming fallback also unavailable for \(video.id, privacy: .public)")
-                loadState = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-                stopProgressObservation(for: loadId)
-                return nil
-            }
+            loadState = .failed("Download failed")
+            stopProgressObservation(for: loadId)
+            return nil
         }
     }
     
@@ -644,9 +649,7 @@ final class PlayerStateManager {
     /// client's `defaultFormats` still include direct progressive URLs that work without the
     /// player.js scrape — that's our second tier. Returns nil only when all 2 tiers fail.
     private func resolveStreamingURL(videoID: String, quality: VideoQuality) async -> URL? {
-        // TODO: returns HLS streams but fails with Segment exceeds specified bandwith for variant, might be obsolete
-        let service = VideoService()
-        if let info = try? await service.fetchInfo(id: videoID) {
+        if let info = try? await VideoMetadataStore.shared.info(for: videoID) {
             if let hls = info.streamingURL { return hls }
             logFormats(videoID: videoID, source: "IOS", formats: info.formats)
             if let progressive = Self.pickProgressiveURL(from: info.formats, maxHeight: quality.heightCap ?? .max) {
