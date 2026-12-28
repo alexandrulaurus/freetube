@@ -49,6 +49,27 @@ final class HomeViewModel {
             errorState = ErrorState(from: error)
         }
     }
+    
+    func loadSection(id: String) async {
+        guard let index = sections.firstIndex(where: { $0.id == id }),
+              let title = sections[index].title,
+              let continuation = sections[index].continuation,
+              !sections[index].isLoadingMore else { return }
+        sections[index].isLoadingMore = true
+        defer { if let index = sections.firstIndex(where: { $0.id == id }) { sections[index].isLoadingMore = false } }
+        do {
+            let result = try await service.fetchMoreInSection(
+                title: title,
+                continuation: continuation
+            )
+            guard let index = sections.firstIndex(where: { $0.id == id }) else { return }
+            sections[index].videos.append(contentsOf: result.videos)
+            sections[index].continuation = result.continuation
+
+        } catch {
+            errorState = ErrorState(from: error)
+        }
+    }
 
     func refresh() async {
         continuationToken = nil
