@@ -86,6 +86,20 @@ struct VideoMoreActionsMenu: View {
             } label: {
                 Label("Add to playlist", systemImage: "text.badge.plus")
             }
+            if video.feedbackToken?.notInterested != nil {
+                Button {
+                    sendNotInterestedFeedback(video: video)
+                } label: {
+                    Label("Not interested", systemImage: "nosign")
+                }
+            }
+            if video.feedbackToken?.doNotRecommendChannel != nil {
+                Button {
+                    sendDoNotRecommendChannelFeedback(video: video)
+                } label: {
+                    Label("Don't recommend channel", systemImage: "minus.circle")
+                }
+            }
         }
         if DownloadManager.shared.localFile(for: video.id) != nil {
             Divider()
@@ -144,6 +158,38 @@ struct VideoMoreActionsMenu: View {
                 } catch {
                     log.error("[favorites] YouTube sync failed for \(videoID, privacy: .public): \(String(describing: error), privacy: .public)")
                 }
+            }
+        }
+    }
+    
+    // TODO: revisit, don't log, remove throw, fail silently or with toast notification
+    private func sendNotInterestedFeedback(video: Video) {
+        let log = AppLog(subsystem: "com.leshko.freetube", category: "VideoMoreActionsMenu")
+        Task { [videoID = video.id] in
+            do {
+                if let token = video.feedbackToken?.notInterested {
+                    // TODO: move to different service (VideoService?, VideoActionService?)
+                    try await HistoryService().remove(feedbackToken: token)
+                }
+            } catch {
+                // TODO: revisit, for some reason breakpoint on this log line stops the debugger even if remove call succeeds
+                log.error("Failed to send notInterestedFeedback for \(videoID, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
+    }
+    
+    // TODO: revisit, don't log, remove throw, fail silently or with toast notification
+    private func sendDoNotRecommendChannelFeedback(video: Video) {
+        let log = AppLog(subsystem: "com.leshko.freetube", category: "VideoMoreActionsMenu")
+        Task { [videoID = video.id] in
+            do {
+                if let token = video.feedbackToken?.doNotRecommendChannel {
+                    // TODO: move to different service (VideoService?, VideoActionService?)
+                    try await HistoryService().remove(feedbackToken: token)
+                }
+            } catch {
+                // TODO: revisit, for some reason breakpoint on this log line stops the debugger even if remove call succeeds
+                log.error("Failed to send doNotRecommendChannel for \(videoID, privacy: .public): \(String(describing: error), privacy: .public)")
             }
         }
     }

@@ -29,6 +29,8 @@ struct Video: Identifiable, Hashable, Sendable {
 /// Only some of them are present based on where the request was made (eg. home page, subscriptions, history)
 struct FeedbackToken: Hashable, Sendable {
     let removeFromWatchHistory: String?
+    let doNotRecommendChannel: String?
+    let notInterested: String?
 }
 
 enum PlaylistType {

@@ -71,6 +71,7 @@ final class HistoryService: HistoryServicing {
             )
             guard !response.isDisconnected else { throw YouTubeServiceError.notAuthenticated }
             guard response.success else { throw YouTubeServiceError.failToRemoveFromHistory }
+            log.info("remove(\(feedbackToken, privacy: .public)) success")
         } catch {
             log.error("remove(\(feedbackToken, privacy: .public)) error removing video from history \(error.localizedDescription)")
             throw YouTubeServiceError.unknown(error)

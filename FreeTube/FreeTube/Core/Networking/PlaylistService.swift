@@ -104,7 +104,9 @@ final class PlaylistService: PlaylistServicing {
                 isLive: v.isLive,
                 isShort: v.isShort,
                 feedbackToken: FeedbackToken(
-                    removeFromWatchHistory: v.feedbackToken?.removeFromWatchHistory
+                    removeFromWatchHistory: v.feedbackToken?.removeFromWatchHistory,
+                    doNotRecommendChannel: v.feedbackToken?.doNotRecommendChannel,
+                    notInterested: v.feedbackToken?.notInterested
                 )
             )
         }
