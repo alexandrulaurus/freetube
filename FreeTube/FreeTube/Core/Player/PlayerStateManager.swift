@@ -35,8 +35,12 @@ final class PlayerStateManager {
     }
     
     enum LocalPlaybackContext: String, Equatable {
+        /// Set when loading a video from the HomeScreen or SubscriptionFeedScreen
         case recommendations
-        case generatedPlaylist
+        /// Set when loading a playlist from the HomeScreen
+        case recommendedPlaylist
+        /// TODO: revist
+        /// Set when loading a user playlist from the PlaylistScreen
         case userPlaylist
         case downloads
     }
@@ -47,8 +51,11 @@ final class PlayerStateManager {
     private(set) var currentVideo: Video?
     /// Used for presentation override while new currentVideo is computed
     private(set) var selectedVideo: Video?
-    /// Only used by playbackContext == .generatedPlaylist, not used for other playback contexts, consider alternative
+    /// Only used by `playbackContext == .recommendedPlaylist`, not used for other playback contexts, consider alternative
     private(set) var continuation: String?
+    /// TODO: revisit
+    /// Only used by `playbackContext == .recommendedPlaylist`
+    private(set) var currentPlaylistType: PlaylistType?
     /// Cached artwork for the current video. Used both to populate `MPNowPlayingInfoCenter`
     /// (lock-screen + Control Center) and (in the future) any in-app UI that wants a UIImage rather
     /// than the SwiftUI `Image`. Refreshed when the current video changes.
@@ -212,6 +219,7 @@ final class PlayerStateManager {
         self.playbackContext = contextOverride
         self.queue.repeatMode = .off
         self.continuation = nil
+        self.currentPlaylistType = nil
         
         switch playbackContext {
         case .recommendations:
@@ -220,16 +228,19 @@ final class PlayerStateManager {
             // don't autoplay unless user taps on the button
             self.autoplay = false
             internalLoad(video, loadMore: false)
-        case .generatedPlaylist:
+        case .recommendedPlaylist:
             // empty queue
             self.queue.replace(with: [])
             // enable autoplay to allow continuous playing of the videos in the mix
             self.autoplay = true
+            self.currentPlaylistType = video.playlistType
             internalLoad(video, loadMore: true)
         case .userPlaylist:
             // do not empty queue since user playlists get fully preloaded
             // enable autoplay to allow continuous playing of the videos in the playlist
             self.autoplay = true
+            // TODO: revisit
+            // not setting currentPlaylistType here due to how user playlists are loaded from the PlaylistScreen
             internalLoad(video, loadMore: false)
         case .downloads:
             self.queue.replace(with: [])
@@ -587,13 +598,13 @@ final class PlayerStateManager {
             } else {
                 prefetchNextUpcoming()
             }
-        case .generatedPlaylist:
+        case .recommendedPlaylist:
             if loadMore {
                 Task { [weak self] in
                     if let continuation = self?.continuation {
-                        await self?.fillQueueWithMixVideos(for: video, withContinuation: continuation)
+                        await self?.fillQueueWithRecommendedPlaylistVideos(for: video, withContinuation: continuation)
                     } else {
-                        await self?.fillQueueWithMixVideos(for: video)
+                        await self?.fillQueueWithRecommendedPlaylistVideos(for: video)
                     }
                     // TODO: revisit
                     // naive prefetch of the first items in the queue (visible on screen) to reduce UI
@@ -709,43 +720,71 @@ final class PlayerStateManager {
         }
     }
     
-    /// Fetches `MoreVideoInfosResponse` for the current video and appends the recommended videos to
-    /// the queue. This is what makes the player behave like the YouTube app: tap any video and a
-    /// fresh "up next" queue is ready to advance when the current track ends.
-    private func fillQueueWithMixVideos(for seed: Video) async {
+    private func fillQueueWithRecommendedPlaylistVideos(for seed: Video) async {
         do {
             // TODO: consider using prefetcher for POST /get_watch
-            let info = try await VideoService().fetchMixInfoTVHTML5(id: seed.id, playlistId: seed.playlistId)
-            self.continuation = info.continuation
+            guard let playlistId = seed.playlistId else { return }
+            var newVideos: [Video] = []
+            switch currentPlaylistType {
+            case .curatedPlaylist, .musicMix, .radioMix:
+                let info = try await VideoService().fetchGeneratedPlaylistTVHTML5(for: seed.id, playlistId: playlistId)
+                newVideos = info.recommended
+                self.continuation = info.continuation
+            case .musicAlbum:
+                // TODO:
+                break
+            case .userPlaylist:
+                let info = try await PlaylistService().fetchPlaylist(id: playlistId)
+                newVideos = info.videos
+                self.continuation = info.continuationToken
+            case .none:
+                // NOOP
+                break
+            }
             // Only append recommendations that aren't already queued, preserving the user's own
             // ordering if they came from a "Play all" playlist load.
             let existingIDs = Set(queue.items.map(\.id))
-            let toAppend = info.recommended.filter({ !existingIDs.contains($0.id) })
-            for rec in toAppend {
-                queue.append(rec)
+            let toAppend = newVideos.filter({ !existingIDs.contains($0.id) })
+            for video in toAppend {
+                queue.append(video)
             }
-            log.info("Queued \(toAppend.count, privacy: .public) mix recommendations for \(seed.id, privacy: .public) \(seed.playlistId, privacy: .public)")
+            log.info("fillQueueWithGeneratedPlaylistVideos Queued \(toAppend.count, privacy: .public) videos for \(seed.id, privacy: .public) \(seed.playlistId, privacy: .public)")
         } catch {
-            log.notice("Mix fetch failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")
+            log.notice("fillQueueWithGeneratedPlaylistVideos failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
     
-    private func fillQueueWithMixVideos(for seed: Video, withContinuation continuation: String?) async {
+    private func fillQueueWithRecommendedPlaylistVideos(for video: Video, withContinuation continuation: String?) async {
         do {
             // TODO: consider using prefetcher for POST /get_watch
             guard let continuationToken = continuation else { return }
-            let info = try await VideoService().fetchMoreMixInfoTVHTML5(id: seed.id, continuation: continuationToken)
-            self.continuation = info.continuation
+            var newVideos: [Video] = []
+            switch currentPlaylistType {
+            case .curatedPlaylist, .musicMix, .radioMix:
+                let info = try await VideoService().fetchMoreGeneratedPlaylistTVHTML5(continuation: continuationToken)
+                newVideos = info.recommended
+                self.continuation = info.continuation
+            case .musicAlbum:
+                // TODO:
+                break
+            case .userPlaylist:
+                let info = try await PlaylistService().fetchMore(continuation: continuationToken)
+                newVideos = info.videos
+                self.continuation = info.continuationToken
+            case .none:
+                // NOOP
+                break
+            }
             // Only append recommendations that aren't already queued, preserving the user's own
             // ordering if they came from a "Play all" playlist load.
             let existingIDs = Set(queue.items.map(\.id))
-            let toAppend = info.recommended.filter({ !existingIDs.contains($0.id) })
-            for rec in toAppend {
-                queue.append(rec)
+            let toAppend = newVideos.filter({ !existingIDs.contains($0.id) })
+            for video in toAppend {
+                queue.append(video)
             }
-            log.info("Queued \(toAppend.count, privacy: .public) recommendations for \(seed.id, privacy: .public)")
+            log.info("fillQueueWithGeneratedPlaylistVideos Queued \(toAppend.count, privacy: .public) videos for videoId=\(video.id, privacy: .public)")
         } catch {
-            log.notice("Mix fetch failed for \(seed.id, privacy: .public): \(String(describing: error), privacy: .public)")
+            log.notice("fillQueueWithGeneratedPlaylistVideos failed for videoId=\(video.id, privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
 

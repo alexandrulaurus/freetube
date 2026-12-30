@@ -129,7 +129,7 @@ struct HomeScreen: View {
                                     video: video,
                                     onTap: {
                                         if video.playlistId != nil {
-                                            player.load(video, contextOverride: .generatedPlaylist)
+                                            player.load(video, contextOverride: .recommendedPlaylist)
                                         } else {
                                             player.load(video)
                                         }

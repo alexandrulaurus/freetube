@@ -8,7 +8,7 @@
 import Foundation
 import YouTubeKit
 
-public struct TVMixVideoInfosResponse: YouTubeResponse {
+public struct TVGeneratedPlaylistResponse: YouTubeResponse {
     public static let headersType: HeaderTypes = .customHeaders("userMixVideos")
     
     public static let parametersValidationList: ValidationList = [
@@ -103,8 +103,8 @@ public struct TVMixVideoInfosResponse: YouTubeResponse {
         self.authenticatedInfos = authenticatedInfos
     }
     
-    public static func decodeJSON(json: JSON) -> TVMixVideoInfosResponse {
-        var toReturn = TVMixVideoInfosResponse()
+    public static func decodeJSON(json: JSON) -> TVGeneratedPlaylistResponse {
+        var toReturn = TVGeneratedPlaylistResponse()
         
         var isAccountConnected: Bool = false
         if let loggedIn = json["responseContext"]["serviceTrackingParams"]
@@ -295,7 +295,7 @@ public struct TVMixVideoInfosResponse: YouTubeResponse {
         
         public var isDisconnected: Bool = true
         
-        public static func decodeJSON(json: JSON) -> TVMixVideoInfosResponse.Continuation {
+        public static func decodeJSON(json: JSON) -> TVGeneratedPlaylistResponse.Continuation {
             var toReturn = Continuation()
             
             toReturn.isDisconnected = false

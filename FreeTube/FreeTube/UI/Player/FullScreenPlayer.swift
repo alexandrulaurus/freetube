@@ -954,11 +954,11 @@ struct FullScreenPlayer: View {
                         // Channel name + playback count joined by a middle dot. Either piece can be
                         // empty (older listings sometimes omit view count), filter before joining so
                         // there are no stray separators.
-                        // generated playlists do not have these informations at the time of view build
+                        // recommended playlists do not have these informations at the time of view build
                         // and lazy loading requires too many requests + cause inconsistencies with the rows
                         // that have not loaded yet
                         // don't display it at all and at least this way it's consistent (with youtube ui also)
-                        if player.playbackContext != .generatedPlaylist {
+                        if player.playbackContext != .recommendedPlaylist {
                             let queueRowMetadata = [video.channelName, video.viewCountString]
                                 .filter { !$0.isEmpty }
                                 .joined(separator: " • ")

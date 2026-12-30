@@ -31,6 +31,19 @@ struct FeedbackToken: Hashable, Sendable {
     let removeFromWatchHistory: String?
 }
 
+enum PlaylistType {
+    /// Generated from a seed video
+    case radioMix
+    /// Youtube Music generated mix
+    case musicMix
+    /// Youtube Music curated videos
+    case curatedPlaylist
+    /// Album
+    case musicAlbum
+    /// User playlist
+    case userPlaylist
+}
+
 extension Video {
     /// Forwarding initializer that defaults `publishedRelative` to nil. Keeps the dozen
     /// existing call sites that construct `Video` literally (in VideoService, PlaybackResolver,
@@ -75,6 +88,16 @@ extension Video {
 }
 
 extension Video {
+    var playlistType: PlaylistType? {
+        guard let playlistId else { return nil }
+        if playlistId.hasPrefix("RDOLAK5uy_") { return .curatedPlaylist }
+        if playlistId.hasPrefix("RDMM")       { return .musicMix }
+        if playlistId.hasPrefix("RD")         { return .radioMix }
+        if playlistId.hasPrefix("OLAK5uy_")   { return .musicAlbum }
+        if playlistId.hasPrefix("PL")         { return .userPlaylist }
+        return nil
+    }
+
     var durationColor: Color {
         isLive && duration == nil ? .red : .black
     }
