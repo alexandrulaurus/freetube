@@ -131,37 +131,38 @@ final class VideoService: VideoServicing {
         }
     }
     
-    func fetchMixInfoTVHTML5(id: String, playlistId: String?) async throws -> VideoInfo {
-        log.info("Fetching video infos for youtube mix id=\(id, privacy: .public) playlistId=\(playlistId, privacy: .public)")
+    /// Fetches `TVGeneratedPlaylistResponse` for a video
+    func fetchGeneratedPlaylistTVHTML5(for videoId: String, playlistId: String?) async throws -> VideoInfo {
+        log.info("fetchGeneratedPlaylistTVHTML5 videoId=\(videoId, privacy: .public) playlistId=\(playlistId, privacy: .public)")
         guard let playlistId else {
-            log.warning("No playlistId provided, cannot fetch mix info")
-            throw YouTubeServiceError.unknown("No playlistId provided, cannot fetch mix info")
+            log.warning("fetchGeneratedPlaylistTVHTML5 No playlistId provided, cannot fetch info")
+            throw YouTubeServiceError.unknown("No playlistId provided, cannot fetch info")
         }
         
         do {
-            let response = try await TVMixVideoInfosResponse.sendThrowingRequest(
+            let response = try await TVGeneratedPlaylistResponse.sendThrowingRequest(
                 youtubeModel: client.tvHtmlModel,
                 data: [
-                    .videoId: id,
+                    .videoId: videoId,
                     .playlistId: playlistId
                 ]
             )
             let recommended = response.recommendedVideos.compactMap { $0 as? YTVideo }.map(Mappers.video(from:))
             let descriptionText = response.videoDescription?.compactMap(\.text).joined()
             let video = Video(
-                id: id,
+                id: videoId,
                 title: response.videoTitle ?? "",
                 channelID: response.channel?.channelId ?? "",
                 channelName: response.channel?.name ?? "",
                 channelThumbnailURL: Mappers.bestThumbnailURL(response.channel?.thumbnails ?? []),
                 thumbnailURL: nil,
-                // TODO: remove hardcoded value
-                duration: TimeInterval(360),
+                duration: nil,
                 viewCount: response.viewsCount.fullViewsCount.flatMap { Int($0.replacingOccurrences(of: ",", with: "")) },
                 publishedAt: nil,
                 descriptionSnippet: descriptionText,
                 isLive: false,
                 isShort: false,
+                playlistId: playlistId
             )
             return VideoInfo(
                 video: video,
@@ -180,10 +181,11 @@ final class VideoService: VideoServicing {
         }
     }
     
-    func fetchMoreMixInfoTVHTML5(id: String, continuation: String) async throws -> VideoInfoContinuation {
-        log.info("Fetching more video infos for youtube mix id=\(id, privacy: .public)")
+    /// Fetches `TVGeneratedPlaylistResponse.Continuation`
+    func fetchMoreGeneratedPlaylistTVHTML5(continuation: String) async throws -> VideoInfoContinuation {
+        log.info("fetchMoreGeneratedPlaylistTVHTML5")
         do {
-            let response = try await TVMixVideoInfosResponse.Continuation.sendThrowingRequest(
+            let response = try await TVGeneratedPlaylistResponse.Continuation.sendThrowingRequest(
                 youtubeModel: client.tvHtmlModel,
                 data: [
                     .continuation: continuation
@@ -192,6 +194,7 @@ final class VideoService: VideoServicing {
             let recommended = response.results.compactMap { $0 as? YTVideo }.map(Mappers.video(from:))
             return VideoInfoContinuation(recommended: recommended, continuation: response.continuationToken)
         } catch {
+            log.error("fetchMoreGeneratedPlaylistTVHTML5 error \(String(describing: error), privacy: .public)")
             throw YouTubeServiceError.network(error)
         }
     }
