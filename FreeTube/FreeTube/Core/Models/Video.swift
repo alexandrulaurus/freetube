@@ -140,7 +140,10 @@ extension Video {
         ]
         var result = string
         for (pattern, replacement) in replacements {
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            guard let regex = try? NSRegularExpression(
+                pattern: pattern,
+                options: [.caseInsensitive]
+            ) else {
                 continue
             }
             let range = NSRange(result.startIndex..., in: result)
@@ -150,6 +153,16 @@ extension Video {
                 withTemplate: replacement
             )
         }
+        // Remove the space between the number and unit.
+        if let regex = try? NSRegularExpression(pattern: #"(\d+)\s+(sec|min|h|d|w|m|y)\b"#) {
+            let range = NSRange(result.startIndex..., in: result)
+            result = regex.stringByReplacingMatches(
+                in: result,
+                range: range,
+                withTemplate: "$1$2"
+            )
+        }
+
         return result
     }
 }
