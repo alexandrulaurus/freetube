@@ -69,7 +69,11 @@ enum Mappers {
             isShort: yt.isShort ?? false,
             isUpcoming: yt.timeLength?.lowercased() == "upcoming",
             playlistId: yt.playlistId,
-            feedbackToken: FeedbackToken(removeFromWatchHistory: yt.feedbackToken?.removeFromWatchHistory ?? nil)
+            feedbackToken: FeedbackToken(
+                removeFromWatchHistory: yt.feedbackToken?.removeFromWatchHistory ?? nil,
+                doNotRecommendChannel: yt.feedbackToken?.doNotRecommendChannel ?? nil,
+                notInterested: yt.feedbackToken?.notInterested ?? nil
+            )
         )
     }
 

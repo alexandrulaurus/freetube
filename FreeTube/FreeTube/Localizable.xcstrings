@@ -1970,6 +1970,9 @@
         }
       }
     },
+    "Don't recommend channel" : {
+
+    },
     "Done" : {
       "localizations" : {
         "de" : {
@@ -3838,6 +3841,9 @@
           }
         }
       }
+    },
+    "Not interested" : {
+
     },
     "Not signed in" : {
       "extractionState" : "stale",
