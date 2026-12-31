@@ -17,6 +17,7 @@ import OSLog
 @available(iOS 17.0, *)
 struct VideoMoreActionsMenu: View {
     let video: Video
+    var onFeedbackSent: (() -> Void)? = nil
     var onError: (Error) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
@@ -172,6 +173,9 @@ struct VideoMoreActionsMenu: View {
             do {
                 if let token = video.feedbackToken?.notInterested {
                     try await VideoFeedbackService().sendFeedback(token: token)
+                    await MainActor.run {
+                        onFeedbackSent?()
+                    }
                 }
             } catch {
                 log.error("Failed to send notInterestedFeedback for \(videoID, privacy: .public): \(String(describing: error), privacy: .public)")
@@ -188,6 +192,9 @@ struct VideoMoreActionsMenu: View {
             do {
                 if let token = video.feedbackToken?.doNotRecommendChannel {
                     try await VideoFeedbackService().sendFeedback(token: token)
+                    await MainActor.run {
+                        onFeedbackSent?()
+                    }
                 }
             } catch {
                 log.error("Failed to send doNotRecommendChannel for \(videoID, privacy: .public): \(String(describing: error), privacy: .public)")

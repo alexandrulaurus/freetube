@@ -24,7 +24,7 @@ final class VideoFeedbackService: VideoFeedbackServicing {
     }
     
     func sendFeedback(token: String) async throws {
-        log.info("sendFeedback(\(token.prefix(10))...)")
+        log.info("sendFeedback(\(token.prefix(10), privacy: .public)...)")
         do {
             let response = try await VideoFeedbackResponse.sendThrowingRequest(
                 youtubeModel: client.model,
@@ -32,9 +32,9 @@ final class VideoFeedbackService: VideoFeedbackServicing {
             )
             guard !response.isDisconnected else { throw YouTubeServiceError.notAuthenticated }
             guard response.success else { throw YouTubeServiceError.failToSendFeedback }
-            log.info("sendFeedback(\(token.prefix(10))...) success")
+            log.info("sendFeedback(\(token.prefix(10), privacy: .public)...) success")
         } catch {
-            log.error("sendFeedback(\(token.prefix(10))...) error \(String(describing: error))")
+            log.error("sendFeedback(\(token.prefix(10), privacy: .public)...) error \(String(describing: error), privacy: .public)")
             throw YouTubeServiceError.unknown(error)
         }
     }

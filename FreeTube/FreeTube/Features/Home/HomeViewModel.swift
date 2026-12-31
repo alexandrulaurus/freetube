@@ -70,6 +70,14 @@ final class HomeViewModel {
             errorState = ErrorState(from: error)
         }
     }
+    
+    func removeVideo(id: String) {
+        for index in sections.indices {
+            sections[index].videos.removeAll {
+                $0.id == id
+            }
+        }
+    }
 
     func refresh() async {
         continuationToken = nil
