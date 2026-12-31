@@ -19,8 +19,6 @@ import SwiftData
 struct HomeScreen: View {
     @State private var model = HomeViewModel()
     @State private var searchModel = SearchViewModel()
-    @State private var scrollPosition: Video.ID?
-    @State private var hasPlayedScrollHint = false
     @State private var shelfWidth: CGFloat = 0
     @Environment(PlayerStateManager.self) private var player
     @Environment(\.modelContext) private var modelContext
@@ -162,30 +160,9 @@ struct HomeScreen: View {
                                     .frame(width: 60, height: 180)
                             }
                         }
-                        .scrollTargetLayout()
                     }
                     .padding(.horizontal, 6)
                     .clipped()
-                    .scrollPosition(id: $scrollPosition, anchor: .leading)
-                    .task(id: section.id) {
-                        guard section.id == model.sections.first?.id,
-                              !hasPlayedScrollHint,
-                              let firstVideo = section.videos.first,
-                              section.videos.count > 1 else {
-                            return
-                        }
-                        hasPlayedScrollHint = true
-                        try? await Task.sleep(for: .milliseconds(1000))
-                        guard !Task.isCancelled else { return }
-                        withAnimation(.easeInOut(duration: 0.4)) {
-                            scrollPosition = section.videos[1].id
-                        }
-                        try? await Task.sleep(for: .milliseconds(500))
-                        guard !Task.isCancelled else { return }
-                        withAnimation(.spring(response: 0.6, dampingFraction: 0.65)) {
-                            scrollPosition = firstVideo.id
-                        }
-                    }
                 }
                 .background {
                     GeometryReader { geometry in
