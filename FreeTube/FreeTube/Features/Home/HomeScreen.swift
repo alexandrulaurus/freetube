@@ -125,15 +125,21 @@ struct HomeScreen: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(section.videos) { video in
+                                let handleVideoTap: () -> Void = {
+                                    if video.playlistId != nil {
+                                        player.load(video, contextOverride: .recommendedPlaylist)
+                                    } else {
+                                        player.load(video)
+                                    }
+                                }
+
+                                let handleVideoError: (Error) -> Void = { error in
+                                    model.errorState = ErrorState(from: error)
+                                }
                                 VideoCard(
                                     video: video,
-                                    onTap: {
-                                        if video.playlistId != nil {
-                                            player.load(video, contextOverride: .recommendedPlaylist)
-                                        } else {
-                                            player.load(video)
-                                        }
-                                    },
+                                    onTap: handleVideoTap,
+                                    onError: handleVideoError,
                                     showsMoreMenu: true,
                                     width: max(0, shelfWidth - 12)
                                 )

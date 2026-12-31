@@ -10,7 +10,6 @@ struct WatchHistoryPage: Sendable {
 protocol HistoryServicing: Sendable {
     func fetch() async throws -> WatchHistoryPage
     func fetchMore(continuation: String) async throws -> WatchHistoryPage
-    func remove(feedbackToken: String) async throws
 }
 
 /// Wraps `HistoryResponse` (groups videos by date) and `RemoveVideoFromHistroryResponse`. The
@@ -60,22 +59,6 @@ final class HistoryService: HistoryServicing {
             videos: flatten(response.results),
             continuationToken: response.continuationToken
         )
-    }
-
-    func remove(feedbackToken: String) async throws {
-        log.info("remove(\(feedbackToken, privacy: .public))")
-        do {
-            let response = try await RemoveVideoFromHistroryResponse.sendThrowingRequest(
-                youtubeModel: client.model,
-                data: [.movingVideoId: feedbackToken]
-            )
-            guard !response.isDisconnected else { throw YouTubeServiceError.notAuthenticated }
-            guard response.success else { throw YouTubeServiceError.failToRemoveFromHistory }
-            log.info("remove(\(feedbackToken, privacy: .public)) success")
-        } catch {
-            log.error("remove(\(feedbackToken, privacy: .public)) error removing video from history \(error.localizedDescription)")
-            throw YouTubeServiceError.unknown(error)
-        }
     }
 
     /// Flattens `HistoryBlock` groups into a single video array, preserving the response's

@@ -17,6 +17,7 @@ import OSLog
 @available(iOS 17.0, *)
 struct VideoMoreActionsMenu: View {
     let video: Video
+    var onError: (Error) -> Void = { _ in }
 
     @Environment(\.modelContext) private var modelContext
     @Query private var favorites: [FavoriteVideo]
@@ -157,39 +158,42 @@ struct VideoMoreActionsMenu: View {
                     }
                 } catch {
                     log.error("[favorites] YouTube sync failed for \(videoID, privacy: .public): \(String(describing: error), privacy: .public)")
+                    await MainActor.run {
+                        onError(error)
+                    }
                 }
             }
         }
     }
     
-    // TODO: revisit, don't log, remove throw, fail silently or with toast notification
     private func sendNotInterestedFeedback(video: Video) {
         let log = AppLog(subsystem: "com.leshko.freetube", category: "VideoMoreActionsMenu")
         Task { [videoID = video.id] in
             do {
                 if let token = video.feedbackToken?.notInterested {
-                    // TODO: move to different service (VideoService?, VideoActionService?)
-                    try await HistoryService().remove(feedbackToken: token)
+                    try await VideoFeedbackService().sendFeedback(token: token)
                 }
             } catch {
-                // TODO: revisit, for some reason breakpoint on this log line stops the debugger even if remove call succeeds
                 log.error("Failed to send notInterestedFeedback for \(videoID, privacy: .public): \(String(describing: error), privacy: .public)")
+                await MainActor.run {
+                    onError(error)
+                }
             }
         }
     }
     
-    // TODO: revisit, don't log, remove throw, fail silently or with toast notification
     private func sendDoNotRecommendChannelFeedback(video: Video) {
         let log = AppLog(subsystem: "com.leshko.freetube", category: "VideoMoreActionsMenu")
         Task { [videoID = video.id] in
             do {
                 if let token = video.feedbackToken?.doNotRecommendChannel {
-                    // TODO: move to different service (VideoService?, VideoActionService?)
-                    try await HistoryService().remove(feedbackToken: token)
+                    try await VideoFeedbackService().sendFeedback(token: token)
                 }
             } catch {
-                // TODO: revisit, for some reason breakpoint on this log line stops the debugger even if remove call succeeds
                 log.error("Failed to send doNotRecommendChannel for \(videoID, privacy: .public): \(String(describing: error), privacy: .public)")
+                await MainActor.run {
+                    onError(error)
+                }
             }
         }
     }

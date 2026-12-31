@@ -10,6 +10,7 @@ import Kingfisher
 struct VideoCard: View {
     let video: Video
     var onTap: () -> Void = {}
+    var onError: (Error) -> Void = { _ in }
     var showsMoreMenu: Bool = false
     var width: CGFloat? = nil
 
@@ -105,7 +106,7 @@ struct VideoCard: View {
             .buttonStyle(.plain)
 
             if showsMoreMenu {
-                VideoMoreActionsMenu(video: video)
+                VideoMoreActionsMenu(video: video, onError: onError)
             }
         }
         .padding(.horizontal, 4)

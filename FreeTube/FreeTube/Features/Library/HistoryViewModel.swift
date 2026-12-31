@@ -15,9 +15,14 @@ final class HistoryViewModel {
     var errorState: ErrorState?
 
     private let service: any HistoryServicing
+    private let videoFeedbackService: any VideoFeedbackServicing
 
-    init(service: any HistoryServicing = HistoryService()) {
+    init(
+        service: any HistoryServicing = HistoryService(),
+        videoFeedbackService: any VideoFeedbackServicing = VideoFeedbackService()
+    ) {
         self.service = service
+        self.videoFeedbackService = videoFeedbackService
     }
 
     func load() async {
@@ -55,7 +60,7 @@ final class HistoryViewModel {
     func remove(_ video: Video) async {
         do {
             if let token = video.feedbackToken?.removeFromWatchHistory {
-                try await service.remove(feedbackToken: token)
+                try await videoFeedbackService.sendFeedback(token: token)
                 videos.removeAll { $0.id == video.id }
             }
         } catch {
