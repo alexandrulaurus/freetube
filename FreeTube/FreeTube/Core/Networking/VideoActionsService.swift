@@ -6,8 +6,6 @@ protocol VideoActionsServicing: Sendable {
     func like(videoID: String) async throws
     func dislike(videoID: String) async throws
     func removeRating(videoID: String) async throws
-    func sendDoNotRecommendChannelFeedback(video: Video) async throws
-    func sendNotInterestedFeedback(video: Video) async throws
 }
 
 /// Wraps `LikeVideoResponse`, `DislikeVideoResponse`, `RemoveLikeFromVideoResponse`. All three
@@ -15,7 +13,6 @@ protocol VideoActionsServicing: Sendable {
 /// Liking a video adds it to YouTube's "Liked videos" playlist (VLLL) automatically, so the
 /// app's "Add to favorites" action delegates here when signed in.
 final class VideoActionsService: VideoActionsServicing {
-    
     private let client: YouTubeKitClient
     private let log = AppLog(subsystem: "com.leshko.freetube", category: "VideoActionsService")
 
@@ -76,13 +73,5 @@ final class VideoActionsService: VideoActionsServicing {
             log.error("[video] removeRating failed: \(String(describing: error), privacy: .public)")
             throw YouTubeServiceError.network(error)
         }
-    }
-    
-    func sendDoNotRecommendChannelFeedback(video: Video) async throws {
-        log.info("sendDoNotRecommendChannelFeedback(\(video.id)")
-    }
-    
-    func sendNotInterestedFeedback(video: Video) async throws {
-        log.info("sendNotInterestedFeedback(\(video.id)")
     }
 }
