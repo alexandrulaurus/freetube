@@ -132,13 +132,18 @@ struct HomeScreen: View {
                                         player.load(video)
                                     }
                                 }
-
                                 let handleVideoError: (Error) -> Void = { error in
                                     model.errorState = ErrorState(from: error)
+                                }
+                                let handleFeedbackSent: (() -> Void)? = {
+                                    withAnimation {
+                                        model.removeVideo(id: video.id)
+                                    }
                                 }
                                 VideoCard(
                                     video: video,
                                     onTap: handleVideoTap,
+                                    onFeedbackSent: handleFeedbackSent,
                                     onError: handleVideoError,
                                     showsMoreMenu: true,
                                     width: max(0, shelfWidth - 12)
@@ -147,14 +152,8 @@ struct HomeScreen: View {
                                 .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
                                 .onAppear {
-                                    // youtube mixes or radios (generated playlists) have missing metadata (channel, video metadata ie. views)
-                                    // so for those issue prefetch requests to store those missing details so that tapping on a
-                                    // video card of type mix will have those details ready (or at least fetching) to be presented
-                                    if video.playlistId != nil  {
-                                         model.prefetchMetadata(for: video)
-                                    }
-                                    guard section.videos.last?.id == video.id else { return }
-                                    Task { await model.loadSection(id: section.id) }
+                                    prefetchPlaylistMetadataIfNeeded(video: video)
+                                    loadNextPageIfNeeded(video: video, section: section)
                                 }
                             }
                             
@@ -279,5 +278,22 @@ struct HomeScreen: View {
         }
         try? modelContext.save()
         await searchModel.submit()
+    }
+    
+    private func loadNextPageIfNeeded(
+        video: Video,
+        section: HomeFeedSection
+    ) {
+        guard section.videos.last?.id == video.id else { return }
+        Task { await model.loadSection(id: section.id) }
+    }
+    
+    private func prefetchPlaylistMetadataIfNeeded(video: Video) {
+        // youtube mixes or radios (generated playlists) have missing metadata (channel, video metadata ie. views)
+        // so for those issue prefetch requests to store those missing details so that tapping on a
+        // video card of type mix will have those details ready (or at least fetching) to be presented
+        if video.playlistId != nil  {
+             model.prefetchMetadata(for: video)
+        }
     }
 }
